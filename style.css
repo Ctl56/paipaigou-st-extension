@@ -88,7 +88,7 @@
     background: #ffffff;
 }
 
-/* 选句与排序浮条 */
+/* 选句与拖动排序浮条 */
 #paipaigou-float-bar {
     position: fixed;
     left: 50%;
@@ -138,7 +138,7 @@
 }
 
 #paipaigou-collected-list {
-    max-height: 170px;
+    max-height: 190px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -148,12 +148,30 @@
 .paipaigou-collected-item {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     border-radius: 8px;
-    padding: 6px 8px;
+    padding: 7px 8px;
     font-size: 12px;
+    user-select: none;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.paipaigou-collected-item.dragging {
+    opacity: 0.75;
+    background: #f4eff0;
+    border-color: #c5b9bc;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.paipaigou-drag-handle {
+    cursor: grab;
+    color: #94a3b8;
+    font-size: 14px;
+    padding: 2px 4px;
+    touch-action: none;
+    flex-shrink: 0;
 }
 
 .paipaigou-collected-text {
@@ -274,8 +292,12 @@
 
 .paipaigou-img-tip {
     font-size: 12px;
-    color: #64748b;
-    font-weight: 600;
+    color: #334155;
+    font-weight: 700;
+    background: #f4eff0;
+    border: 1px solid #d8cdd0;
+    padding: 6px 12px;
+    border-radius: 999px;
 }
 
 .paipaigou-img-foot {

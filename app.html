@@ -5313,11 +5313,19 @@ if (squareMode === 'home' && window.squareHasMore) {
                         localStorage.setItem('snapshot_custom_groups', JSON.stringify(customGroups)); 
                     }
                     
-                    // 🌟 核心：存下一个“待应用”标记，让页面刷新后知道要切到这个模板
-                    localStorage.setItem('paipai_auto_apply_tmpl', newName);
-                    
-                    if (typeof showToast === 'function') showToast(`🐶 成功领养：${customName}！马上为你刷新...`);
-                    setTimeout(() => location.reload(), 600);
+                    state.tmpl = 'custom';
+                    state.customTmpl = htmlToSave;
+                    if (typeof gid === 'function') {
+                      if (gid('customTmplTextarea')) gid('customTmplTextarea').value = htmlToSave;
+                    }
+                    window.currentTmplGroup = '狗狗乐园';
+                    if (typeof renderTmplPresets === 'function') renderTmplPresets();
+                    if (gid('tmplPresetSelect')) gid('tmplPresetSelect').value = newName;
+                    if (typeof saveState === 'function') saveState();
+                    if (typeof updateRender === 'function') updateRender();
+                    document.getElementById('squarePreviewOverlay')?.classList.add('translate-y-full');
+                    document.getElementById('closeSquareModal')?.click();
+                    if (typeof showToast === 'function') showToast(`成功领养并应用：${customName}`);
                 }
             });
         }
@@ -11136,25 +11144,30 @@ const thQModal = gid('thQuoteModal');
       const blob = new Blob([content], { type: 'application/octet-stream' });
       const file = new File([blob], fileName, { type: 'text/html' });
 
-      // 优先调用手机底层的原生分享面板
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (window.parent && window.parent !== window) {
+         const fr = new FileReader();
+         fr.onload = () => window.parent.postMessage({ type: 'PAIPAIGOU_DOWNLOAD_FILE', dataUrl: fr.result, fileName }, window.location.origin);
+         fr.readAsDataURL(blob);
+         showToast('已导出配方文件');
+      } else if (navigator.canShare && navigator.canShare({ files: [file] })) {
          navigator.share({ files: [file] })
            .then(() => showToast('已呼出保存菜单'))
            .catch(e => {
              if (e.name !== 'AbortError') {
                const url = URL.createObjectURL(blob);
                const a = document.createElement('a');
-               a.href = url; a.download = fileName; a.click();
+               a.href = url; a.download = fileName;
+               document.body.appendChild(a); a.click(); document.body.removeChild(a);
                URL.revokeObjectURL(url);
              }
            });
       } else {
-         // 强制触发纯文件下载，避免原生分享带出额外 txt 文件
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = fileName; a.click();
-      URL.revokeObjectURL(url);
-      showToast('配方已导出');
+         const url = URL.createObjectURL(blob);
+         const a = document.createElement('a');
+         a.href = url; a.download = fileName;
+         document.body.appendChild(a); a.click(); document.body.removeChild(a);
+         URL.revokeObjectURL(url);
+         showToast('配方已导出');
       }
     });
  
@@ -11770,7 +11783,7 @@ const thQModal = gid('thQuoteModal');
         setTimeout(() => location.reload(), 800);
       } catch (err) {
         console.error(err);
-        showToast('拉取失败：云端未找到备份或网络异常');
+        showToast('拉取失败：' + (err?.message || '云端未找到该QQ的备份'));
       } finally {
         btn.innerHTML = origText;
         btn.disabled = false;
@@ -11796,9 +11809,10 @@ const thQModal = gid('thQuoteModal');
       const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
       const dateStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
       const fileName = `排排狗全站备份_${dateStr}.json`;
-      const file = new File([blob], fileName, { type: 'application/json' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file] }).catch(() => {});
+      if (window.parent && window.parent !== window) {
+        const fr = new FileReader();
+        fr.onload = () => window.parent.postMessage({ type: 'PAIPAIGOU_DOWNLOAD_FILE', dataUrl: fr.result, fileName }, window.location.origin);
+        fr.readAsDataURL(blob);
       } else {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -11818,15 +11832,20 @@ const thQModal = gid('thQuoteModal');
       const reader = new FileReader();
       reader.onload = async (ev) => {
         try {
-          const data = JSON.parse(ev.target.result);
-          
-          // 深度合并逻辑：保留当前已有数据，将导入数据无损塞入，保证版本向下兼容
+          let rawText = (ev.target.result || '').replace(/^\uFEFF/, '').trim();
+          const data = JSON.parse(rawText);
+          if (!data || typeof data !== 'object') throw new Error('无效的 JSON 对象');
+
           if (data.state) await window.safeWriteRestoredState({ ...state, ...data.state });
-          
+
           const mergePreset = (key, importedData) => {
-            if (!importedData) return;
-            const current = JSON.parse(localStorage.getItem(key) || '{}');
-            localStorage.setItem(key, JSON.stringify({ ...current, ...importedData }));
+            if (!importedData || typeof importedData !== 'object') return;
+            try {
+              const current = JSON.parse(localStorage.getItem(key) || '{}');
+              localStorage.setItem(key, JSON.stringify({ ...current, ...importedData }));
+            } catch (err) {
+              console.warn('导入项超出存储限制:', key, err);
+            }
           };
 
           mergePreset('snapshot_custom_presets', data.presets);
@@ -11839,15 +11858,30 @@ const thQModal = gid('thQuoteModal');
           mergePreset('snapshot_book_presets', data.bookPresets);
           mergePreset('snapshot_ao3_presets', data.ao3Presets);
           mergePreset('snapshot_effect_css_presets', data.cssPresets);
+          mergePreset('snapshot_text_presets', data.textPresets);
 
-          if(typeof showToast === 'function') showToast('导入成功，正在刷新界面应用配置...');
-          setTimeout(() => location.reload(), 800); 
+          if (Array.isArray(data.customGroups)) {
+            const curGroups = JSON.parse(localStorage.getItem('snapshot_custom_groups') || '[]');
+            localStorage.setItem('snapshot_custom_groups', JSON.stringify([...new Set([...curGroups, ...data.customGroups])]));
+          }
+
+          if (data.cFonts && typeof data.cFonts === 'object') {
+            window.cFonts = Object.assign(window.cFonts || {}, data.cFonts);
+            try { localStorage.setItem('snapshot_custom_fonts_index', JSON.stringify(Object.keys(window.cFonts))); } catch(e) {}
+            if (typeof paipaiDB !== 'undefined' && paipaiDB.setItem) {
+              await paipaiDB.setItem('snapshot_custom_fonts', window.cFonts);
+            }
+          }
+
+          if (typeof showToast === 'function') showToast('导入成功，正在应用配置...');
+          setTimeout(() => location.reload(), 600);
         } catch(err) {
-          if(typeof showToast === 'function') showToast('导入失败，文件格式可能不正确');
+          console.error('导入备份报错:', err);
+          if (typeof showToast === 'function') showToast('导入失败：' + (err.message || '文件格式错误'));
         }
       };
       reader.readAsText(file);
-      e.target.value = ''; 
+      e.target.value = '';
     });
 
 // ===== 平台专属控件子标签页切换逻辑 (流动胶囊) =====
@@ -13001,7 +13035,6 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
   </script>
 
   <script>
-    // ===== 安全导入与云端恢复补丁（防止大图撑爆 localStorage 导致导入/恢复失败） =====
     window.safeWriteRestoredState = async function(rawState) {
       if (!rawState || typeof rawState !== 'object') return;
       const cleanState = { ...rawState };
@@ -13024,7 +13057,6 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
       localStorage.setItem('snapshot_state_v9', JSON.stringify(cleanState));
     };
 
-    // ===== SillyTavern 插件通信桥接（直接填入正文编辑框） =====
     function applySillyTavernPayload(data) {
       if (!data) return;
       if (typeof data.text === 'string') {

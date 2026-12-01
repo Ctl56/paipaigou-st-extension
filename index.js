@@ -1,5 +1,11 @@
 const MODULE_NAME = 'paipaigou';
-const APP_URL = new URL('./app.html', import.meta.url).href;
+const APP_VERSION = '1.6.0';
+const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
+const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
+const REMOTE_MANIFEST_URLS = [
+    'https://raw.githubusercontent.com/Ctl56/paipaigou-st-extension/main/manifest.json',
+    'https://raw.githubusercontent.com/Ctl56/paipaigou-st-extension/master/manifest.json'
+];
 const PENDING_IMPORT_KEY = 'paipaigou_pending_import';
 
 let modalEl = null;
@@ -43,7 +49,7 @@ function ensureModal() {
     modalEl.querySelector('#paipaigou-st-reload').addEventListener('click', () => {
         if (iframeEl) {
             iframeLoaded = false;
-            iframeEl.src = APP_URL;
+            iframeEl.src = new URL('./app.html?v=' + Date.now(), import.meta.url).href;
         }
     });
 
@@ -103,12 +109,11 @@ function ensureImageSaveModal() {
                 <button type="button" id="paipaigou-img-close">关闭</button>
             </div>
             <div class="paipaigou-img-body">
-                <div class="paipaigou-img-tip">长按下方图片可直接存储到手机相册</div>
+                <div class="paipaigou-img-tip">请直接长按下方图片 → 存储到“照片”</div>
                 <img id="paipaigou-img-preview" src="" alt="排排狗出图" />
             </div>
             <div class="paipaigou-img-foot">
                 <button type="button" id="paipaigou-img-download">下载文件</button>
-                <button type="button" id="paipaigou-img-share" class="paipaigou-btn-primary">系统分享 / 存相册</button>
             </div>
         </div>
     `;
@@ -132,22 +137,6 @@ function ensureImageSaveModal() {
         document.body.removeChild(a);
     });
 
-    imgModalEl.querySelector('#paipaigou-img-share').addEventListener('click', async () => {
-        if (!lastExportImage.dataUrl) return;
-        try {
-            const file = dataUrlToFile(lastExportImage.dataUrl, lastExportImage.fileName || 'paipaigou.png');
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                await navigator.share({ files: [file] });
-            } else {
-                toastr.info('请直接长按上方图片保存到相册');
-            }
-        } catch (e) {
-            if (e?.name !== 'AbortError') {
-                toastr.info('请直接长按上方图片保存到相册');
-            }
-        }
-    });
-
     return imgModalEl;
 }
 
@@ -156,6 +145,15 @@ function showImageSaveModal(dataUrl, fileName) {
     lastExportImage = { dataUrl, fileName };
     imgModalEl.querySelector('#paipaigou-img-preview').src = dataUrl;
     imgModalEl.classList.remove('paipaigou-hidden');
+}
+
+function triggerParentDownload(dataUrl, fileName) {
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
 }
 
 function ensureFloatBar() {
@@ -223,6 +221,60 @@ function ensureFloatBar() {
     return floatBarEl;
 }
 
+function bindDragReorder(listEl) {
+    let dragIdx = null;
+    let draggingEl = null;
+
+    const getTargetIndex = (clientY) => {
+        const items = Array.from(listEl.querySelectorAll('.paipaigou-collected-item'));
+        for (let i = 0; i < items.length; i++) {
+            const rect = items[i].getBoundingClientRect();
+            if (clientY >= rect.top && clientY <= rect.bottom) {
+                return i;
+            }
+        }
+        return null;
+    };
+
+    listEl.querySelectorAll('.paipaigou-drag-handle').forEach(handle => {
+        const startDrag = (e) => {
+            e.preventDefault();
+            const item = handle.closest('.paipaigou-collected-item');
+            dragIdx = Number(item.dataset.idx);
+            draggingEl = item;
+            item.classList.add('dragging');
+        };
+
+        handle.addEventListener('pointerdown', startDrag);
+    });
+
+    const onMove = (e) => {
+        if (dragIdx === null || !draggingEl) return;
+        const targetIdx = getTargetIndex(e.clientY);
+        if (targetIdx !== null && targetIdx !== dragIdx) {
+            const [moved] = collectedSegments.splice(dragIdx, 1);
+            collectedSegments.splice(targetIdx, 0, moved);
+            dragIdx = targetIdx;
+            updateFloatBarUI();
+            const newItem = listEl.querySelector(`.paipaigou-collected-item[data-idx="${dragIdx}"]`);
+            if (newItem) {
+                draggingEl = newItem;
+                newItem.classList.add('dragging');
+            }
+        }
+    };
+
+    const onEnd = () => {
+        if (draggingEl) draggingEl.classList.remove('dragging');
+        dragIdx = null;
+        draggingEl = null;
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+}
+
 function updateFloatBarUI() {
     if (!floatBarEl) return;
     const preview = floatBarEl.querySelector('#paipaigou-float-preview');
@@ -239,7 +291,7 @@ function updateFloatBarUI() {
     if (clean) {
         preview.textContent = `当前选中：${clean}`;
     } else if (count > 0) {
-        preview.textContent = `已选 ${count} 段，可调整顺序或继续在聊天里选句`;
+        preview.textContent = `已攒 ${count} 段，按住左侧 ☰ 可上下拖动排序`;
     } else {
         preview.textContent = '';
     }
@@ -248,35 +300,14 @@ function updateFloatBarUI() {
         const safe = item.text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
         return `
             <div class="paipaigou-collected-item" data-idx="${idx}">
+                <span class="paipaigou-drag-handle" title="按住拖动排序">☰</span>
                 <span class="paipaigou-collected-text">${idx + 1}. ${safe}</span>
                 <div class="paipaigou-collected-ops">
-                    <button type="button" class="paipaigou-move-up" ${idx === 0 ? 'disabled' : ''}>↑</button>
-                    <button type="button" class="paipaigou-move-down" ${idx === count - 1 ? 'disabled' : ''}>↓</button>
                     <button type="button" class="paipaigou-remove-item">✕</button>
                 </div>
             </div>
         `;
     }).join('');
-
-    listEl.querySelectorAll('.paipaigou-move-up').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            const idx = Number(e.target.closest('.paipaigou-collected-item').dataset.idx);
-            if (idx > 0) {
-                [collectedSegments[idx - 1], collectedSegments[idx]] = [collectedSegments[idx], collectedSegments[idx - 1]];
-                updateFloatBarUI();
-            }
-        });
-    });
-
-    listEl.querySelectorAll('.paipaigou-move-down').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            const idx = Number(e.target.closest('.paipaigou-collected-item').dataset.idx);
-            if (idx < collectedSegments.length - 1) {
-                [collectedSegments[idx], collectedSegments[idx + 1]] = [collectedSegments[idx + 1], collectedSegments[idx]];
-                updateFloatBarUI();
-            }
-        });
-    });
 
     listEl.querySelectorAll('.paipaigou-remove-item').forEach(btn => {
         btn.addEventListener('click', (e) => {
@@ -286,6 +317,8 @@ function updateFloatBarUI() {
             if (collectedSegments.length === 0 && !pendingSelection.text) hideFloatBar();
         });
     });
+
+    bindDragReorder(listEl);
 }
 
 function showFloatBar(text, authorName = '') {
@@ -371,61 +404,77 @@ function bindChatSelectionAndDoubleTap() {
     });
 }
 
-function getExtensionInfo() {
-    const urlPath = new URL('./', import.meta.url).pathname;
-    const marker = '/scripts/extensions/';
-    const idx = urlPath.indexOf(marker);
-    if (idx !== -1) {
-        const name = urlPath.slice(idx + marker.length).replace(/\/$/, '');
-        return { name, global: name.startsWith('third-party/') };
-    }
-    return { name: MODULE_NAME, global: false };
+function getFolderNameFromUrl() {
+    const parts = new URL('./', import.meta.url).pathname.split('/').filter(Boolean);
+    return parts[parts.length - 1] || 'paipaigou-st-extension';
 }
 
 async function checkExtensionUpdate(statusEl, updateNowBtn) {
-    const context = SillyTavern.getContext();
-    const { name, global } = getExtensionInfo();
     statusEl.textContent = '正在检查更新...';
     updateNowBtn.style.display = 'none';
 
+    let localVer = APP_VERSION;
     try {
-        const res = await fetch('/api/extensions/version', {
-            method: 'POST',
-            headers: context.getRequestHeaders(),
-            body: JSON.stringify({ extensionName: name, global })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || '检查失败');
-
-        if (data.isUpToDate === false) {
-            statusEl.textContent = '检测到新版本，可立即更新';
-            updateNowBtn.style.display = 'inline-block';
-        } else {
-            statusEl.textContent = '当前已是最新版本';
+        const localRes = await fetch(MANIFEST_URL + '?t=' + Date.now(), { cache: 'no-store' });
+        if (localRes.ok) {
+            const localJson = await localRes.json();
+            if (localJson.version) localVer = localJson.version;
         }
-    } catch (err) {
-        statusEl.textContent = '未检测到 Git 仓库信息，若为本地解压安装请通过链接重装';
+    } catch (e) {}
+
+    let remoteJson = null;
+    for (const url of REMOTE_MANIFEST_URLS) {
+        try {
+            const res = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
+            if (res.ok) {
+                remoteJson = await res.json();
+                break;
+            }
+        } catch (e) {}
+    }
+
+    if (!remoteJson || !remoteJson.version) {
+        statusEl.textContent = `当前 v${localVer} · 无法连接 GitHub 检查更新`;
+        return;
+    }
+
+    if (remoteJson.version !== localVer) {
+        statusEl.textContent = `发现新版本 v${remoteJson.version}，当前 v${localVer}`;
+        updateNowBtn.style.display = 'inline-block';
+    } else {
+        statusEl.textContent = `已是最新版本 v${localVer}`;
     }
 }
 
 async function performExtensionUpdate(statusEl) {
     const context = SillyTavern.getContext();
-    const { name, global } = getExtensionInfo();
-    statusEl.textContent = '正在更新...';
-    try {
-        const res = await fetch('/api/extensions/update', {
-            method: 'POST',
-            headers: context.getRequestHeaders(),
-            body: JSON.stringify({ extensionName: name, global })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || '更新失败');
-        toastr.success('排排狗更新成功，正在刷新页面');
-        setTimeout(() => location.reload(), 700);
-    } catch (err) {
-        statusEl.textContent = '更新失败，请检查网络连接';
-        toastr.error('更新失败');
+    const folder = getFolderNameFromUrl();
+    const isThirdParty = new URL('./', import.meta.url).pathname.includes('/third-party/');
+    const candidates = [
+        { extensionName: isThirdParty ? `third-party/${folder}` : folder, global: isThirdParty },
+        { extensionName: folder, global: true },
+        { extensionName: folder, global: false },
+        { extensionName: `third-party/${folder}`, global: true }
+    ];
+
+    statusEl.textContent = '正在拉取更新...';
+    for (const payload of candidates) {
+        try {
+            const res = await fetch('/api/extensions/update', {
+                method: 'POST',
+                headers: context.getRequestHeaders(),
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                toastr.success('排排狗更新成功，正在刷新页面');
+                setTimeout(() => location.reload(), 700);
+                return;
+            }
+        } catch (e) {}
     }
+
+    statusEl.textContent = '自动更新未成功，请点击酒馆「管理扩展」里的 Update';
+    toastr.warning('请到酒馆扩展管理里点 Update');
 }
 
 function mountSettingsPanel() {
@@ -448,7 +497,7 @@ function mountSettingsPanel() {
                     <button type="button" id="paipaigou-check-update-btn" class="menu_button" style="flex:1;">检查更新</button>
                     <button type="button" id="paipaigou-do-update-btn" class="menu_button" style="flex:1; display:none;">立即更新</button>
                 </div>
-                <div id="paipaigou-update-status" style="font-size: 11px; opacity: 0.75;"></div>
+                <div id="paipaigou-update-status" style="font-size: 11px; opacity: 0.75;">当前版本 v${APP_VERSION}</div>
             </div>
         </div>
     `;
@@ -506,8 +555,12 @@ function registerSlashCommand() {
 
 window.addEventListener('message', (event) => {
     if (event.origin !== window.location.origin) return;
-    if (event.data && event.data.type === 'PAIPAIGOU_EXPORT_IMAGE' && event.data.dataUrl) {
-        showImageSaveModal(event.data.dataUrl, event.data.fileName);
+    const d = event.data;
+    if (!d) return;
+    if (d.type === 'PAIPAIGOU_EXPORT_IMAGE' && d.dataUrl) {
+        showImageSaveModal(d.dataUrl, d.fileName);
+    } else if (d.type === 'PAIPAIGOU_DOWNLOAD_FILE' && d.dataUrl) {
+        triggerParentDownload(d.dataUrl, d.fileName || 'export.txt');
     }
 });
 
