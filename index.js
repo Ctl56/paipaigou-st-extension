@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '2.0.5';
+const APP_VERSION = '2.0.6';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -29,8 +29,8 @@ function ensureModal() {
             <div id="paipaigou-st-topbar">
                 <span>排排狗</span>
                 <div class="paipaigou-st-actions">
-                    <button type="button" id="paipaigou-st-reload">刷新</button>
-                    <button type="button" class="paipaigou-btn-close" id="paipaigou-st-close">关闭</button>
+                    <button type="button" id="paipaigou-st-reload" title="刷新" aria-label="刷新"><i class="fa-solid fa-rotate-right"></i></button>
+                    <button type="button" class="paipaigou-btn-close" id="paipaigou-st-close" title="关闭" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>
             <iframe id="paipaigou-st-iframe" allow="clipboard-read; clipboard-write"></iframe>
@@ -712,6 +712,9 @@ window.addEventListener('message', (event) => {
         showImageSaveModal(d.dataUrl, d.fileName, d.ratio, d.format);
     } else if (d.type === 'PAIPAIGOU_DOWNLOAD_FILE' && d.dataUrl) {
         triggerParentDownload(d.dataUrl, d.fileName || 'export.txt');
+    } else if (d.type === 'PAIPAIGOU_FULLSCREEN') {
+        ensureModal();
+        modalEl.classList.toggle('paipaigou-true-fs', !!d.active);
     }
 });
 

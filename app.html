@@ -240,7 +240,7 @@ textarea {
     #textEditorCard.is-fullscreen {
       position: fixed !important;
       top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
-      width: 100vw !important; height: 100vh !important;
+      width: 100vw !important; height: 100dvh !important;
       z-index: 99999 !important;
       border-radius: 0 !important;
       display: flex !important;
@@ -979,7 +979,7 @@ textarea {
         <div class="bg-slate-50/80 backdrop-blur p-2 flex flex-wrap items-center gap-1.5 shrink-0 sticky top-0 z-30 border-b border-slate-200">
           <!-- 将原本的标题和全屏按钮巧妙塞进工具栏最左侧 -->
           <button id="fsTextBtn" class="h-8 px-2.5 flex items-center justify-center bg-white text-slate-600 hover:text-blue-600 border border-slate-200 hover:border-blue-200 rounded font-bold transition text-[12px] gap-1 shadow-sm mr-1">
-            <i class="ph-bold ph-corners-out text-[14px]"></i> 全屏
+            <i class="ph-bold ph-corners-out text-[14px]"></i> <span>全屏</span>
           </button>
 
           <!-- 撤销与重做快捷按钮 (已挪至全屏右侧) -->
@@ -9550,21 +9550,42 @@ gid('setRealTimeBtn')?.addEventListener('click', () => {
     });
  
     // 2. 顶部正文的全屏按钮
+    const syncFsViewport = () => {
+      const card = gid('textEditorCard');
+      if (!card || !card.classList.contains('is-fullscreen')) return;
+      if (window.visualViewport) {
+        card.style.setProperty('height', window.visualViewport.height + 'px', 'important');
+        card.style.setProperty('top', window.visualViewport.offsetTop + 'px', 'important');
+      }
+    };
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncFsViewport);
+      window.visualViewport.addEventListener('scroll', syncFsViewport);
+    }
+
     gid('fsTextBtn')?.addEventListener('click', () => {
       const card = gid('textEditorCard');
+      if (!card) return;
       const btnSpan = gid('fsTextBtn').querySelector('span');
       const btnIcon = gid('fsTextBtn').querySelector('i');
       card.classList.toggle('is-fullscreen');
-      if (card.classList.contains('is-fullscreen')) {
-         btnSpan.textContent = '退出全屏';
-         btnIcon.className = 'ph-bold ph-corners-in text-sm';
+      const isFs = card.classList.contains('is-fullscreen');
+      if (isFs) {
+         if (btnSpan) btnSpan.textContent = '退出';
+         if (btnIcon) btnIcon.className = 'ph-bold ph-corners-in text-[14px]';
          document.body.classList.add('is-fullscreen-mode');
+         syncFsViewport();
       } else {
-         btnSpan.textContent = '全屏编辑';
-         btnIcon.className = 'ph-bold ph-corners-out text-sm';
+         if (btnSpan) btnSpan.textContent = '全屏';
+         if (btnIcon) btnIcon.className = 'ph-bold ph-corners-out text-[14px]';
          document.body.classList.remove('is-fullscreen-mode');
+         card.style.removeProperty('height');
+         card.style.removeProperty('top');
          // 退出时：一样强制降落到预览区！
          forceScrollToPreview();
+      }
+      if (window.parent && window.parent !== window) {
+         window.parent.postMessage({ type: 'PAIPAIGOU_FULLSCREEN', active: isFs }, window.location.origin);
       }
     });
  

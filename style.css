@@ -380,3 +380,16 @@
     border-color: #8b7e81 !important;
     color: #ffffff !important;
 }
+
+#paipaigou-st-modal.paipaigou-true-fs #paipaigou-st-topbar {
+    display: none !important;
+}
+#paipaigou-st-topbar button {
+    width: 32px;
+    height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+}
