@@ -6263,13 +6263,14 @@ thQuoteOn: false, thQuoteName: '排排狗', thQuoteTime: '2h', thQuoteContent: '
         try { paipaiDB.setItem('snapshot_state_v9', tempState); } catch (e) {}
       }
       const lsState = { ...tempState };
+      delete lsState.postImages;
       Object.keys(lsState).forEach(k => {
-        if (typeof lsState[k] === 'string' && lsState[k].length > 60000 && k !== 'customTmpl' && k !== 'content') {
+        if (typeof lsState[k] === 'string' && lsState[k].length > 35000 && k !== 'customTmpl' && k !== 'content') {
           delete lsState[k];
         }
       });
       try { localStorage.setItem('snapshot_state_v9', JSON.stringify(lsState)); } catch (e) {}
-      if (window.__paipaiUserEdited && window.parent && window.parent !== window) {
+      if ((window.__paipaiUserEdited || window.__paipaiInitDone) && window.parent && window.parent !== window) {
         clearTimeout(window.__paipaiParentSyncTimer);
         window.__paipaiParentSyncTimer = setTimeout(() => {
           try {
@@ -13894,7 +13895,7 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         }
       };
       requestHostState();
-      window.addEventListener('load', () => setTimeout(requestHostState, 60));
+      window.addEventListener('load', () => { setTimeout(requestHostState, 60); setTimeout(() => { window.__paipaiInitDone = true; }, 600); });
 
       const flushToHost = () => {
         if (!window.__paipaiUserEdited) return;

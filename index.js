@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '2.1.4';
+const APP_VERSION = '2.1.5';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -633,6 +633,17 @@ async function fetchWithTimeout(url, ms = 4500) {
     }
 }
 
+function compareVersions(a, b) {
+    const pa = String(a || '0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+    const pb = String(b || '0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+        const diff = (pa[i] || 0) - (pb[i] || 0);
+        if (diff !== 0) return diff;
+    }
+    return 0;
+}
+
 async function checkExtensionUpdate(statusEl, updateNowBtn, checkBtn) {
     if (checkBtn) {
         checkBtn.disabled = true;
@@ -651,25 +662,32 @@ async function checkExtensionUpdate(statusEl, updateNowBtn, checkBtn) {
             }
         } catch (e) {}
 
+        // 优先直连 raw.githubusercontent.com（避免 jsDelivr 缓存旧版本），失败时才走 CDN 兜底
+        const primaryUrls = REMOTE_MANIFEST_URLS.filter(u => !u.includes('cdn.jsdelivr.net'));
+        const fallbackUrls = REMOTE_MANIFEST_URLS.filter(u => u.includes('cdn.jsdelivr.net'));
         let remoteJson = null;
-        try {
-            remoteJson = await Promise.any(
-                REMOTE_MANIFEST_URLS.map(async (url) => {
-                    const res = await fetchWithTimeout(url + '?t=' + Date.now(), 4500);
-                    if (!res.ok) throw new Error('HTTP ' + res.status);
-                    const j = await res.json();
-                    if (!j || !j.version) throw new Error('Invalid manifest');
-                    return j;
-                })
-            );
-        } catch (e) {}
+
+        for (const group of [primaryUrls, fallbackUrls]) {
+            if (remoteJson || group.length === 0) break;
+            try {
+                remoteJson = await Promise.any(
+                    group.map(async (url) => {
+                        const res = await fetchWithTimeout(url + '?t=' + Date.now(), 4500);
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        const j = await res.json();
+                        if (!j || !j.version) throw new Error('Invalid manifest');
+                        return j;
+                    })
+                );
+            } catch (e) {}
+        }
 
         if (!remoteJson || !remoteJson.version) {
-            statusEl.textContent = `当前 v${localVer} · 无法连接 GitHub（若仓库已设为私有或网络受限，请直接覆盖压缩包更新）`;
+            statusEl.textContent = `当前 v${localVer} · 无法连接 GitHub`;
             return;
         }
 
-        if (remoteJson.version !== localVer) {
+        if (compareVersions(remoteJson.version, localVer) > 0) {
             statusEl.textContent = `发现新版本 v${remoteJson.version}，当前 v${localVer}`;
             updateNowBtn.style.display = 'inline-block';
         } else {
