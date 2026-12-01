@@ -832,6 +832,15 @@ textarea {
                 <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1.5"><span>生成图片整体</span><span id="cardZoomDisplay" class="font-mono font-bold">100%</span></div>
                 <input type="range" id="cardZoomRange" min="50" max="200" class="w-full h-1 bg-slate-100 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer" value="100" />
               </div>
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1.5"><span>导出图片清晰度</span></div>
+                <select id="exportClaritySelect" class="w-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 outline-none">
+                  <option value="auto">自动适配</option>
+                  <option value="1.5">标准 1.5x（超长图防闪退）</option>
+                  <option value="2">高清 2x（推荐）</option>
+                  <option value="3">超清 3x（大字体或长图耗时较长）</option>
+                </select>
+              </div>
             </div>
          </div>
 
@@ -10472,25 +10481,54 @@ const thQModal = gid('thQuoteModal');
           }
       }
  
-      setTimeout(() => {
+      setTimeout(async () => {
         const isMobileExport = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-        const safeRatio = isMobileExport ? ((card.scrollHeight || 0) > 3200 ? 1.5 : 2) : 3;
+        const userClarity = (typeof state !== 'undefined' && state.exportPixelRatio) ? state.exportPixelRatio : (localStorage.getItem('paipaigou_export_clarity') || 'auto');
+        let safeRatio = isMobileExport ? ((card.scrollHeight || 0) > 3200 ? 1.5 : 2) : 3;
+        if (userClarity !== 'auto' && !isNaN(parseFloat(userClarity))) {
+          safeRatio = parseFloat(userClarity);
+        }
+
+        // 确保当前预览中的所有字体已加载完成，再进行截图
+        try {
+          if (document.fonts && document.fonts.ready) {
+            await Promise.race([
+              document.fonts.ready,
+              new Promise(resolve => setTimeout(resolve, 2500))
+            ]);
+          }
+        } catch (e) {}
+
+        const baseFilter = (node) => {
+          if (node && node.classList && node.classList.contains('hidden')) return false;
+          return true;
+        };
         const exportOptions = { 
             pixelRatio: safeRatio, 
             backgroundColor: 'rgba(0, 0, 0, 0)', 
             style: { margin: '0', background: 'transparent' },
             skipFonts: false,
-            filter: (node) => {
-              if (node && node.classList && node.classList.contains('hidden')) return false;
-              return true;
-            }
+            filter: baseFilter
         };
-        
-        const renderPromise = isMobileExport
-          ? htmlToImage.toPng(card, exportOptions)
-          : htmlToImage.toPng(card, exportOptions).then(() => htmlToImage.toPng(card, exportOptions));
 
-        renderPromise
+        const runExport = async () => {
+          try {
+            if (!isMobileExport) {
+              await htmlToImage.toPng(card, exportOptions);
+            }
+            return await htmlToImage.toPng(card, exportOptions);
+          } catch (fontOrMemErr) {
+            console.warn('完整字体高倍导出异常，尝试兼容模式重绘:', fontOrMemErr);
+            const fallbackOpts = {
+              ...exportOptions,
+              pixelRatio: Math.min(safeRatio, 2),
+              skipFonts: true
+            };
+            return await htmlToImage.toPng(card, fallbackOpts);
+          }
+        };
+
+        runExport()
           .then(dataUrl => {
             // 🌟 截图成功后，立刻解除锁定并恢复
             if (igGrid && igSl > 0) {
@@ -13178,5 +13216,24 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
       }, 250);
     });
   </script>
+
+  <script>
+    (function initExportClaritySelect() {
+      const sel = document.getElementById('exportClaritySelect');
+      if (!sel) return;
+      const saved = (typeof state !== 'undefined' && state.exportPixelRatio) || localStorage.getItem('paipaigou_export_clarity') || 'auto';
+      sel.value = saved;
+      sel.addEventListener('change', () => {
+        const val = sel.value || 'auto';
+        try { localStorage.setItem('paipaigou_export_clarity', val); } catch (e) {}
+        if (typeof state !== 'undefined') {
+          state.exportPixelRatio = val;
+          if (typeof saveState === 'function') saveState();
+        }
+        if (typeof showToast === 'function') showToast('已更新导出清晰度');
+      });
+    })();
+  </script>
+
 </body>
 </html>

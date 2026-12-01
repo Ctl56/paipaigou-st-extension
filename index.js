@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -144,9 +144,7 @@ function ensureImageSaveModal() {
     imgModalEl.querySelector('#paipaigou-img-share').addEventListener('click', () => {
         const file = lastExportImage.file;
         if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-            navigator.share({ files: [file], title: '排排狗分享' }).catch(() => {});
-        } else if (lastExportBlobUrl) {
-            triggerParentDownload(lastExportBlobUrl, lastExportImage.fileName || 'paipaigou.png');
+            navigator.share({ files: [file] }).catch(() => {});
         }
     });
 
@@ -174,11 +172,15 @@ function showImageSaveModal(dataUrl, fileName) {
         lastExportBlobUrl = dataUrl;
     }
     lastExportImage = { dataUrl, fileName: fname, file: fileObj };
-    imgModalEl.querySelector('#paipaigou-img-preview').src = lastExportBlobUrl || dataUrl;
+    imgModalEl.querySelector('#paipaigou-img-preview').src = dataUrl || lastExportBlobUrl;
     const shareBtn = imgModalEl.querySelector('#paipaigou-img-share');
-    if (shareBtn) {
-        const canShareFile = !!(fileObj && navigator.canShare && navigator.canShare({ files: [fileObj] }));
-        shareBtn.style.display = canShareFile ? '' : 'none';
+    const tipEl = imgModalEl.querySelector('.paipaigou-img-tip');
+    const canShareFile = !!(fileObj && navigator.canShare && navigator.canShare({ files: [fileObj] }));
+    if (shareBtn) shareBtn.style.display = canShareFile ? '' : 'none';
+    if (tipEl) {
+        tipEl.textContent = canShareFile
+            ? '长按上方图片可存储到照片；或点「存到相册」在菜单下滑选「存储图像」'
+            : '请直接长按上方图片 → 存储到“照片”（当前非 HTTPS 连接，系统限制无法一键调起相册菜单）';
     }
     imgModalEl.classList.remove('paipaigou-hidden');
 }
