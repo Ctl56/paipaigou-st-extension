@@ -6252,11 +6252,9 @@ thQuoteOn: false, thQuoteName: '排排狗', thQuoteTime: '2h', thQuoteContent: '
         paipaiDB.setItem('snapshot_heavy_images', heavyImages);
       }
 
+      tempState._savedAt = Date.now();
       Object.keys(tempState).forEach(k => {
         if (k.endsWith('_buffer')) delete tempState[k];
-        if (typeof tempState[k] === 'string' && tempState[k].length > 80000 && k.toLowerCase().includes('fontdata')) {
-          delete tempState[k];
-        }
       });
       if (state.floatSize) {
         try { localStorage.setItem('paipaigou_float_size_saved', String(state.floatSize)); } catch (e) {}
@@ -6264,7 +6262,21 @@ thQuoteOn: false, thQuoteName: '排排狗', thQuoteTime: '2h', thQuoteContent: '
       if (typeof paipaiDB !== 'undefined' && paipaiDB.setItem) {
         try { paipaiDB.setItem('snapshot_state_v9', tempState); } catch (e) {}
       }
-      try { localStorage.setItem('snapshot_state_v9', JSON.stringify(tempState)); } catch (e) {}
+      const lsState = { ...tempState };
+      Object.keys(lsState).forEach(k => {
+        if (typeof lsState[k] === 'string' && lsState[k].length > 60000 && k !== 'customTmpl' && k !== 'content') {
+          delete lsState[k];
+        }
+      });
+      try { localStorage.setItem('snapshot_state_v9', JSON.stringify(lsState)); } catch (e) {}
+      if (window.parent && window.parent !== window) {
+        clearTimeout(window.__paipaiParentSyncTimer);
+        window.__paipaiParentSyncTimer = setTimeout(() => {
+          try {
+            window.parent.postMessage({ type: 'PAIPAIGOU_SAVE_STATE', state: lsState }, window.location.origin);
+          } catch (e) {}
+        }, 350);
+      }
 
       if (typeof window.triggerAutoSnapshot === 'function') window.triggerAutoSnapshot();
     }
@@ -13349,9 +13361,25 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
           await hydrateSimpleSelect('snapshot_mockup_presets', 'mockupPresetSelect', '- 套壳配方库 -', typeof mockupPresets !== 'undefined' ? mockupPresets : null);
 
           const dbState = await paipaiDB.getItem('snapshot_state_v9');
-          if (dbState && typeof dbState === 'object' && typeof state !== 'undefined' && !localStorage.getItem('snapshot_state_v9')) {
-            Object.assign(state, dbState);
-            if (typeof updateRender === 'function') updateRender();
+          if (dbState && typeof dbState === 'object' && typeof state !== 'undefined') {
+            let lsTs = 0;
+            try {
+              const lsObj = JSON.parse(localStorage.getItem('snapshot_state_v9') || '{}');
+              lsTs = Number(lsObj._savedAt || 0);
+            } catch (e) {}
+            const dbTs = Number(dbState._savedAt || 0);
+            if (!localStorage.getItem('snapshot_state_v9') || dbTs > lsTs) {
+              Object.assign(state, dbState);
+              try {
+                const lsCopy = { ...dbState };
+                Object.keys(lsCopy).forEach(k => {
+                  if (typeof lsCopy[k] === 'string' && lsCopy[k].length > 60000 && k !== 'customTmpl' && k !== 'content') delete lsCopy[k];
+                });
+                localStorage.setItem('snapshot_state_v9', JSON.stringify(lsCopy));
+              } catch (e) {}
+              if (typeof loadState === 'function') loadState();
+              if (typeof updateRender === 'function') updateRender();
+            }
           }
         } catch (e) { console.warn('paipaiDB hydrate error:', e); }
       }, 250);
@@ -13364,11 +13392,7 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         if (te) te.value = data.text;
         if (typeof state !== 'undefined') state.content = data.text;
       }
-      if (data.authorName && typeof data.authorName === 'string') {
-        const mn = document.getElementById('metaName');
-        if (mn) mn.value = data.authorName;
-        if (typeof state !== 'undefined') state.name = data.authorName;
-      }
+      // 保留用户在排排狗里自己设置的名字，不强行覆盖 metaName / state.name
       if (data.tmpl) {
         const btn = document.querySelector(`.tmpl-btn[data-tmpl="${data.tmpl}"]`);
         if (btn) btn.click();
@@ -13804,6 +13828,31 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         }, 500);
       });
     })();
+  </script>
+
+
+  <script>
+    window.addEventListener('message', (event) => {
+      if (event.origin !== window.location.origin) return;
+      const d = event.data;
+      if (!d || d.type !== 'PAIPAIGOU_RESTORE_STATE' || !d.state || typeof d.state !== 'object') return;
+      if (typeof state === 'undefined') return;
+      let localTs = 0;
+      try {
+        const cur = JSON.parse(localStorage.getItem('snapshot_state_v9') || '{}');
+        localTs = Number(cur._savedAt || 0);
+      } catch (e) {}
+      const srvTs = Number(d.state._savedAt || 0);
+      if (!localStorage.getItem('snapshot_state_v9') || srvTs > localTs) {
+        Object.assign(state, d.state);
+        try { localStorage.setItem('snapshot_state_v9', JSON.stringify(d.state)); } catch (e) {}
+        if (typeof paipaiDB !== 'undefined' && paipaiDB.setItem) {
+          try { paipaiDB.setItem('snapshot_state_v9', d.state); } catch (e) {}
+        }
+        if (typeof loadState === 'function') loadState();
+        if (typeof updateRender === 'function') updateRender();
+      }
+    });
   </script>
 
 </body>
