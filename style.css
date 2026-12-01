@@ -87,8 +87,8 @@
     bottom: 76px;
     transform: translateX(-50%);
     z-index: 99985;
-    width: min(94vw, 520px);
-    background: rgba(255, 255, 255, 0.96);
+    width: min(94vw, 540px);
+    background: rgba(255, 255, 255, 0.97);
     backdrop-filter: blur(10px);
     border: 1px solid #d8cdd0;
     border-radius: 14px;
@@ -102,7 +102,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
     margin-bottom: 8px;
     font-size: 12px;
 }
@@ -114,6 +114,35 @@
     white-space: nowrap;
     flex: 1;
     min-width: 0;
+}
+
+.paipaigou-float-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.paipaigou-collect-btn {
+    border: 1px solid #c5b9bc;
+    background: #f4eff0;
+    color: #5a5052;
+    border-radius: 7px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.paipaigou-clear-btn {
+    border: 1px solid #fecdd3;
+    background: #fff1f2;
+    color: #e11d48;
+    border-radius: 7px;
+    padding: 3px 7px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
 }
 
 .paipaigou-float-close {

@@ -12988,53 +12988,55 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
     });
   </script>
 
-  // ===== SillyTavern 插件通信桥接（直接填入正文编辑框并切换模板） =====
-  function applySillyTavernPayload(data) {
-    if (!data) return;
-    if (typeof data.text === 'string') {
-      const te = document.getElementById('textEditor');
-      if (te) te.value = data.text;
-      if (typeof state !== 'undefined') state.content = data.text;
-    }
-
-    if (data.authorName && typeof data.authorName === 'string') {
-      const mn = document.getElementById('metaName');
-      if (mn) mn.value = data.authorName;
-      if (typeof state !== 'undefined') state.name = data.authorName;
-    }
-
-    if (data.tmpl) {
-      const btn = document.querySelector(`.tmpl-btn[data-tmpl="${data.tmpl}"]`);
-      if (btn) {
-        btn.click();
-      } else if (typeof state !== 'undefined') {
-        state.tmpl = data.tmpl;
+  <script>
+    // ===== SillyTavern 插件通信桥接（直接填入正文编辑框并切换模板） =====
+    function applySillyTavernPayload(data) {
+      if (!data) return;
+      if (typeof data.text === 'string') {
+        const te = document.getElementById('textEditor');
+        if (te) te.value = data.text;
+        if (typeof state !== 'undefined') state.content = data.text;
       }
+
+      if (data.authorName && typeof data.authorName === 'string') {
+        const mn = document.getElementById('metaName');
+        if (mn) mn.value = data.authorName;
+        if (typeof state !== 'undefined') state.name = data.authorName;
+      }
+
+      if (data.tmpl) {
+        const btn = document.querySelector(`.tmpl-btn[data-tmpl="${data.tmpl}"]`);
+        if (btn) {
+          btn.click();
+        } else if (typeof state !== 'undefined') {
+          state.tmpl = data.tmpl;
+        }
+      }
+
+      if (typeof saveState === 'function') saveState();
+      if (typeof updateRender === 'function') updateRender();
+      if (typeof showToast === 'function') showToast('已填入所选句子并切换模板');
     }
 
-    if (typeof saveState === 'function') saveState();
-    if (typeof updateRender === 'function') updateRender();
-    if (typeof showToast === 'function') showToast('已填入所选句子并切换模板');
-  }
+    window.addEventListener('message', (event) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data;
+      if (!data || (data.type !== 'PAIPAIGOU_APPLY_TEMPLATE' && data.type !== 'PAIPAIGOU_IMPORT_TEXT')) return;
+      try { localStorage.removeItem('paipaigou_pending_import'); } catch (e) {}
+      applySillyTavernPayload(data);
+    });
 
-  window.addEventListener('message', (event) => {
-    if (event.origin !== window.location.origin) return;
-    const data = event.data;
-    if (!data || (data.type !== 'PAIPAIGOU_APPLY_TEMPLATE' && data.type !== 'PAIPAIGOU_IMPORT_TEXT')) return;
-    try { localStorage.removeItem('paipaigou_pending_import'); } catch (e) {}
-    applySillyTavernPayload(data);
-  });
-
-  window.addEventListener('load', () => {
-    setTimeout(() => {
-      try {
-        const raw = localStorage.getItem('paipaigou_pending_import');
-        if (raw) {
-          localStorage.removeItem('paipaigou_pending_import');
-          applySillyTavernPayload(JSON.parse(raw));
-        }
-      } catch (e) {}
-    }, 150);
-  });
+    window.addEventListener('load', () => {
+      setTimeout(() => {
+        try {
+          const raw = localStorage.getItem('paipaigou_pending_import');
+          if (raw) {
+            localStorage.removeItem('paipaigou_pending_import');
+            applySillyTavernPayload(JSON.parse(raw));
+          }
+        } catch (e) {}
+      }, 200);
+    });
+  </script>
 </body>
 </html>

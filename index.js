@@ -1,4 +1,6 @@
+const MODULE_NAME = 'paipaigou';
 const APP_URL = new URL('./app.html', import.meta.url).href;
+const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const PENDING_IMPORT_KEY = 'paipaigou_pending_import';
 
 const QUICK_TEMPLATES = [
@@ -19,6 +21,15 @@ let iframeEl = null;
 let iframeLoaded = false;
 let floatBarEl = null;
 let pendingSelection = { text: '', authorName: '' };
+let collectedSegments = [];
+
+function getExtSettings() {
+    const { extensionSettings } = SillyTavern.getContext();
+    if (!extensionSettings[MODULE_NAME]) {
+        extensionSettings[MODULE_NAME] = { repoUrl: '' };
+    }
+    return extensionSettings[MODULE_NAME];
+}
 
 function ensureModal() {
     if (modalEl) return modalEl;
@@ -61,12 +72,10 @@ function ensureModal() {
 
 function sendPayloadToApp(payload) {
     if (!payload) return;
-    // 1. 写入同源 localStorage，确保首次加载完 onload 也能 100% 读取并填入
     try {
         localStorage.setItem(PENDING_IMPORT_KEY, JSON.stringify(payload));
     } catch (e) {}
 
-    // 2. 如果 iframe 已经加载完成，立刻发 postMessage 实时填入
     if (iframeLoaded && iframeEl && iframeEl.contentWindow) {
         iframeEl.contentWindow.postMessage(
             { type: 'PAIPAIGOU_APPLY_TEMPLATE', ...payload },
@@ -100,7 +109,11 @@ function ensureFloatBar() {
     floatBarEl.innerHTML = `
         <div class="paipaigou-float-head">
             <span class="paipaigou-float-preview" id="paipaigou-float-preview"></span>
-            <button type="button" class="paipaigou-float-close" id="paipaigou-float-close" title="关闭">✕</button>
+            <div class="paipaigou-float-actions">
+                <button type="button" class="paipaigou-collect-btn" id="paipaigou-collect-btn" title="先把这句攒起来，再去别处选下一句">+ 攒句</button>
+                <button type="button" class="paipaigou-clear-btn" id="paipaigou-clear-collect-btn" style="display:none;">清空</button>
+                <button type="button" class="paipaigou-float-close" id="paipaigou-float-close" title="关闭">✕</button>
+            </div>
         </div>
         <div class="paipaigou-float-tmpls">
             ${QUICK_TEMPLATES.map(t => `<button type="button" class="paipaigou-float-tmpl-btn" data-tmpl="${t.id}">${t.label}</button>`).join('')}
@@ -110,29 +123,73 @@ function ensureFloatBar() {
     document.body.appendChild(floatBarEl);
 
     floatBarEl.querySelector('#paipaigou-float-close').addEventListener('click', hideFloatBar);
+
+    floatBarEl.querySelector('#paipaigou-collect-btn').addEventListener('click', () => {
+        if (!pendingSelection.text) return;
+        if (!collectedSegments.includes(pendingSelection.text)) {
+            collectedSegments.push(pendingSelection.text);
+        }
+        window.getSelection()?.removeAllRanges();
+        updateFloatBarUI();
+        toastr.info(`已攒入第 ${collectedSegments.length} 段，可继续划选其他句子`);
+    });
+
+    floatBarEl.querySelector('#paipaigou-clear-collect-btn').addEventListener('click', () => {
+        collectedSegments = [];
+        updateFloatBarUI();
+        if (!pendingSelection.text) hideFloatBar();
+    });
+
     floatBarEl.querySelectorAll('.paipaigou-float-tmpl-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const tmpl = btn.dataset.tmpl;
-            const payload = {
-                text: pendingSelection.text,
-                authorName: pendingSelection.authorName,
-                tmpl
-            };
+            let finalParts = [...collectedSegments];
+            if (pendingSelection.text && !finalParts.includes(pendingSelection.text)) {
+                finalParts.push(pendingSelection.text);
+            }
+            const finalText = finalParts.join('\n\n');
+            const authorName = pendingSelection.authorName;
+
+            collectedSegments = [];
+            pendingSelection = { text: '', authorName: '' };
             hideFloatBar();
-            openModal(payload);
+
+            openModal({
+                text: finalText,
+                authorName,
+                tmpl
+            });
         });
     });
 
     return floatBarEl;
 }
 
+function updateFloatBarUI() {
+    if (!floatBarEl) return;
+    const preview = floatBarEl.querySelector('#paipaigou-float-preview');
+    const clearBtn = floatBarEl.querySelector('#paipaigou-clear-collect-btn');
+    const collectBtn = floatBarEl.querySelector('#paipaigou-collect-btn');
+
+    const count = collectedSegments.length;
+    clearBtn.style.display = count > 0 ? 'inline-block' : 'none';
+    collectBtn.textContent = count > 0 ? `+ 攒句 (已攒${count})` : '+ 攒句';
+
+    const clean = (pendingSelection.text || '').replace(/\s+/g, ' ');
+    if (count > 0 && clean) {
+        preview.textContent = `已攒 ${count} 句 + 当前：${clean}`;
+    } else if (count > 0) {
+        preview.textContent = `已攒 ${count} 句，可直接选模板或继续划选`;
+    } else {
+        preview.textContent = `已选 (${pendingSelection.text.length}字)：${clean}`;
+    }
+}
+
 function showFloatBar(text, authorName = '') {
     if (!text || !text.trim()) return;
     pendingSelection = { text: text.trim(), authorName };
     ensureFloatBar();
-    const preview = floatBarEl.querySelector('#paipaigou-float-preview');
-    const clean = pendingSelection.text.replace(/\s+/g, ' ');
-    preview.textContent = `已选 (${pendingSelection.text.length}字)：${clean}`;
+    updateFloatBarUI();
     floatBarEl.classList.remove('paipaigou-hidden');
 }
 
@@ -170,7 +227,6 @@ function bindChatSelectionAndDoubleTap() {
         }, 120);
     };
 
-    // 1. 长按/鼠标划选聊天里的任意句子时，直接弹出模板快捷条
     document.addEventListener('selectionchange', () => {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
@@ -179,7 +235,6 @@ function bindChatSelectionAndDoubleTap() {
     chatEl.addEventListener('mouseup', checkSelection);
     chatEl.addEventListener('touchend', checkSelection);
 
-    // 2. 双击聊天里的某一段，直接弹出模板快捷条
     const triggerParagraph = (targetEl) => {
         const mesTextEl = targetEl.closest('.mes_text');
         if (!mesTextEl) return;
@@ -215,11 +270,94 @@ function bindChatSelectionAndDoubleTap() {
     });
 }
 
+function getExtensionNameForApi() {
+    // 从 import.meta.url 推导扩展路径名，例如 third-party/paipaigou-st-extension 或 paipaigou
+    const urlPath = new URL('./', import.meta.url).pathname;
+    const marker = '/scripts/extensions/';
+    const idx = urlPath.indexOf(marker);
+    if (idx !== -1) {
+        return urlPath.slice(idx + marker.length).replace(/\/$/, '');
+    }
+    return MODULE_NAME;
+}
+
+function parseGithubRawManifestUrl(repoUrl) {
+    const clean = (repoUrl || '').trim().replace(/\.git$/, '').replace(/\/$/, '');
+    const m = clean.match(/github\.com\/([^/]+)\/([^/]+)/i);
+    if (!m) return null;
+    return [
+        `https://raw.githubusercontent.com/${m[1]}/${m[2]}/main/manifest.json`,
+        `https://raw.githubusercontent.com/${m[1]}/${m[2]}/master/manifest.json`
+    ];
+}
+
+async function checkAndPromptUpdate(statusEl, updateNowBtn) {
+    const settings = getExtSettings();
+    let localVer = '1.4.0';
+    try {
+        const localRes = await fetch(MANIFEST_URL, { cache: 'no-store' });
+        const localJson = await localRes.json();
+        localVer = localJson.version || localVer;
+    } catch (e) {}
+
+    const rawUrls = parseGithubRawManifestUrl(settings.repoUrl);
+    if (!rawUrls) {
+        statusEl.textContent = `当前 v${localVer}（填入 GitHub 仓库链接后可一键检查更新）`;
+        return;
+    }
+
+    statusEl.textContent = '正在检查 GitHub 更新...';
+    let remoteJson = null;
+    for (const u of rawUrls) {
+        try {
+            const res = await fetch(`${u}?t=${Date.now()}`, { cache: 'no-store' });
+            if (res.ok) {
+                remoteJson = await res.json();
+                break;
+            }
+        } catch (e) {}
+    }
+
+    if (!remoteJson || !remoteJson.version) {
+        statusEl.textContent = `当前 v${localVer} · 检查失败，请确认仓库公开且链接正确`;
+        return;
+    }
+
+    if (remoteJson.version !== localVer) {
+        statusEl.textContent = `发现新版本 v${remoteJson.version}（当前 v${localVer}）`;
+        updateNowBtn.style.display = 'inline-block';
+    } else {
+        statusEl.textContent = `已是最新版本 v${localVer}`;
+        updateNowBtn.style.display = 'none';
+    }
+}
+
+async function performExtensionUpdate(statusEl) {
+    const context = SillyTavern.getContext();
+    const extName = getExtensionNameForApi();
+    statusEl.textContent = '正在拉取更新...';
+    try {
+        const res = await fetch('/api/extensions/update', {
+            method: 'POST',
+            headers: context.getRequestHeaders(),
+            body: JSON.stringify({ extensionName: extName, global: extName.startsWith('third-party/') })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || '更新失败');
+        toastr.success('排排狗已更新，正在刷新页面...');
+        setTimeout(() => location.reload(), 800);
+    } catch (err) {
+        statusEl.textContent = '自动更新未成功，请点击「管理扩展」里的 Update';
+        toastr.warning('自动更新接口不可用，请到扩展管理里点 Update');
+    }
+}
+
 function mountSettingsPanel() {
     if (document.getElementById('paipaigou-st-settings')) return;
     const container = document.getElementById('extensions_settings2');
     if (!container) return;
 
+    const settings = getExtSettings();
     const wrapper = document.createElement('div');
     wrapper.id = 'paipaigou-st-settings';
     wrapper.className = 'inline-drawer';
@@ -231,12 +369,36 @@ function mountSettingsPanel() {
         <div class="inline-drawer-content">
             <div style="display: flex; flex-direction: column; gap: 8px; padding: 6px 0;">
                 <button type="button" id="paipaigou-open-btn" class="menu_button">打开排排狗工作台</button>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                    <input type="text" id="paipaigou-repo-url" class="text_pole" placeholder="粘贴你的 GitHub 仓库链接以检查更新" value="${(settings.repoUrl || '').replace(/"/g, '&quot;')}" style="flex:1; font-size:12px;" />
+                    <button type="button" id="paipaigou-check-update-btn" class="menu_button" style="width:auto; white-space:nowrap;">检查更新</button>
+                    <button type="button" id="paipaigou-do-update-btn" class="menu_button" style="width:auto; white-space:nowrap; display:none;">立即更新</button>
+                </div>
+                <div id="paipaigou-update-status" style="font-size: 11px; opacity: 0.75;">当前版本 v1.4.0</div>
             </div>
         </div>
     `;
 
     container.appendChild(wrapper);
+
+    const repoInp = wrapper.querySelector('#paipaigou-repo-url');
+    const statusEl = wrapper.querySelector('#paipaigou-update-status');
+    const checkBtn = wrapper.querySelector('#paipaigou-check-update-btn');
+    const updateNowBtn = wrapper.querySelector('#paipaigou-do-update-btn');
+
     wrapper.querySelector('#paipaigou-open-btn').addEventListener('click', () => openModal());
+    repoInp.addEventListener('change', () => {
+        const s = getExtSettings();
+        s.repoUrl = repoInp.value.trim();
+        SillyTavern.getContext().saveSettingsDebounced();
+    });
+    checkBtn.addEventListener('click', () => {
+        const s = getExtSettings();
+        s.repoUrl = repoInp.value.trim();
+        SillyTavern.getContext().saveSettingsDebounced();
+        checkAndPromptUpdate(statusEl, updateNowBtn);
+    });
+    updateNowBtn.addEventListener('click', () => performExtensionUpdate(statusEl));
 }
 
 function mountExtensionsMenuButton() {
