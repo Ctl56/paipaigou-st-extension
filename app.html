@@ -327,7 +327,7 @@ textarea {
       document.documentElement.classList.add('is-android');
     }
   </script>
-<style>.paipai-drag-img.cursor-crosshair { touch-action: none !important; user-select: none !important; -webkit-user-select: none !important; }</style>
+<style>.paipai-drag-img { -webkit-user-drag: none !important; -webkit-touch-callout: none !important; user-select: none !important; -webkit-user-select: none !important; } .paipai-drag-img.cursor-crosshair { touch-action: none !important; }</style>
 </head>
  
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
@@ -6082,7 +6082,7 @@ ao3Top: 'show', ao3Meta: 'show', ao3Summary: 'show',
       wbDevice: 'iPhone', wbLocation: 'Guangdong', wbPrivacy: 'public', wbTopBar: 'show', wbTopIcon: true, wbTopRight: 'collect', wbBottomActions: 'show', wbVerified: false,
       reposts: '249', comments: '3', likes: '223', bookmarks: '12', views: '8',
       twTopRight: 'xcom', twReplyStyle: 'avatar', verified: false, grok: false, twShareTip: false,
-      igBottomActions: 'show', floatExport: true, floatSize: 44, floatX: null, floatY: null, floatImgUrl: '',
+      igBottomActions: 'show', floatExport: true, floatSize: 36, floatX: null, floatY: null, floatImgUrl: '',
       fontSize: 15, lineHeight: 1.6, borderRadius: 0, letterSpacing: 0, exportPadding: 'p-0', cardWidth: 'max-w-[500px]',imgMaxHeight: 0, imgRadius: -1, timeFontSize: 0, imgWidth: 0, imgAlign: 'default', imgRatio: 'auto', imgOrient: 'land',
       bookChapter: '', bookChapterStyle: 'center-bold', bookTitle: '百年孤独', bookAuthor: '马尔克斯', bookPageNum: '1', bookPageFormat: 'dash', bookStyle: 'vintage', bookLayout: 'novel', bookTitleZone: 'header', bookTitleAlign: 'between', bookPageZone: 'footer', bookPageAlign: 'center', bookCustomBgColor: '#f4ebd9', bookCustomBgImg: '',
 lbxTopBar: 'show', lbxTrailerStyle: 'pill', lbxTheme: 'default', lbxThemeLevel: 80, lbxNoiseLevel: 15, lbxStarColor: '#00e054', lbxYear: '2000', lbxMins: '96', lbxRatingsShow: 'show', lbxScore: '4.7', lbxReviewShow: true, lbxUserStars: '★★★★½', lbxSubtitle: '시월애', lbxPosterBorder: true,
@@ -7992,7 +7992,7 @@ if (lbxPosterWrap && state.tmpl === 'letterboxd') {
       const fb = gid('floatExportBtn');
       if (fb) {
         fb.classList.toggle('hidden', state.floatExport === false);
-        const sz = state.floatSize || 44;
+        const sz = state.floatSize || 36;
        fb.style.width = `${sz}px`;
         fb.style.height = `${sz}px`;
         fb.style.backgroundColor = state.floatBgColor || '#d8cdd0'; // <--- 新增这一行
@@ -8383,12 +8383,12 @@ if (isTwitter && state.twSensitive) {
                  animation: 150,
                  draggable: '.paipai-drag-img',
                  ghostClass: 'opacity-50',
-                 delay: 60,
+                 delay: 30,
                  delayOnTouchOnly: true,
-                 touchStartThreshold: 4,
+                 touchStartThreshold: 12,
                  forceFallback: true,
                  fallbackOnBody: true,
-                 fallbackTolerance: 3,
+                 fallbackTolerance: 5,
                  onEnd: function (evt) {
                      if (evt.oldIndex === undefined || evt.newIndex === undefined || evt.oldIndex === evt.newIndex) return;
                      const movedItem = state.postImages.splice(evt.oldIndex, 1)[0];
@@ -10517,7 +10517,7 @@ const thQModal = gid('thQuoteModal');
         }
         const exportFmt = (override && override.format) ? override.format : (isMobileExport ? 'jpeg' : 'png');
 
-        // 确保当前预览中的所有字体已加载完成，再进行截图
+        // 确保当前预览中的所有字体和图片已加载解码完成，一次出图就完整
         try {
           if (document.fonts && document.fonts.ready) {
             await Promise.race([
@@ -10525,6 +10525,23 @@ const thQModal = gid('thQuoteModal');
               new Promise(resolve => setTimeout(resolve, 2500))
             ]);
           }
+        } catch (e) {}
+        try {
+          const imgs = Array.from(card.querySelectorAll('img'));
+          await Promise.all(imgs.map(img => new Promise(resolve => {
+            if (!img.getAttribute('src')) return resolve();
+            const finish = () => {
+              if (typeof img.decode === 'function') {
+                Promise.race([img.decode().catch(() => {}), new Promise(r => setTimeout(r, 800))]).then(resolve);
+              } else {
+                resolve();
+              }
+            };
+            if (img.complete && img.naturalWidth > 0) return finish();
+            const t = setTimeout(resolve, 2500);
+            img.addEventListener('load', () => { clearTimeout(t); finish(); }, { once: true });
+            img.addEventListener('error', () => { clearTimeout(t); resolve(); }, { once: true });
+          })));
         } catch (e) {}
 
         const baseFilter = (node) => {
@@ -10546,7 +10563,10 @@ const thQModal = gid('thQuoteModal');
 
         const runExport = async () => {
           try {
-            if (!isMobileExport) {
+            if (isMobileExport) {
+              // 移动端先用 0.5x 极低内存预热图片资源缓存，再一次正式导出，不闪退也不漏图
+              await captureOnce({ ...exportOptions, pixelRatio: 0.5 }).catch(() => {});
+            } else {
               await captureOnce(exportOptions);
             }
             return await captureOnce(exportOptions);
@@ -13491,18 +13511,24 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
 
   <script>
     (function initPaipaiOnboarding() {
-      const GUIDE_KEY = 'paipaigou_onboarding_done_v3';
-      const FLOAT_INIT_KEY = 'paipaigou_float_default_v1';
+      const GUIDE_KEY = 'paipaigou_onboarding_done_v4';
+      const FLOAT_INIT_KEY = 'paipaigou_float_default_v2';
       const steps = [
         {
           selector: '#floatExportBtn',
           tag: '悬浮导出球',
           title: '悬浮球：单击直接保存图片',
-          desc: '屏幕右下角这个小圆球就是悬浮导出球，已默认开启。排好版后单击它就能直接出图保存，按住可以拖到任意顺手的位置；不需要时可在齿轮设置里关闭。'
+          desc: '右下角这个圆形悬浮球已默认开启。排好版后单击它就能立刻出图保存，按住可拖动到屏幕任意位置；不需要时可在齿轮设置里关掉。',
+          prepare: () => {
+            const sm = document.getElementById('settingsModal');
+            if (sm && !sm.classList.contains('hidden')) document.getElementById('closeSettingsBtn')?.click();
+            const fb = document.getElementById('floatExportBtn');
+            if (fb) fb.classList.remove('hidden');
+          }
         },
         {
           selector: '#cardContainer',
-          tag: '预览区（支持双击跳转）',
+          tag: '预览区 · 双击跳转',
           title: '双击预览文字直接跳转编辑',
           desc: '看预览图时，直接双击里面的正文、标题、头像或日期，会自动跳转到对应的编辑框快速修改，不用自己上下翻找。'
         },
@@ -13510,25 +13536,47 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
           selector: '#textEditor',
           tag: '正文编辑区',
           title: '正文编辑 & 酒馆攒句联动',
-          desc: '在这里直接编辑正文。在酒馆聊天里划选句子或双击段落，点「+ 攒句」可以收集多段内容并拖动排序，再一键直接填入这里。'
+          desc: '在这里直接编辑正文。在酒馆聊天里划选句子或双击段落，点「+ 攒句」可以收集多段内容并拖动排序，再一键填入这里。'
         },
         {
-          selector: '.tmpl-btn[data-tmpl="custom"]',
-          tag: '自定义模板 & 配方广场',
-          title: '自定义模板与配方广场在这里',
-          desc: '这一排可以切换小红书、微博、实体书、AO3 等样式；点亮「自定义」后会展开模板库，支持导入 .html 模板或点「配方广场」领养配方。'
+          selector: '#customTmplUpload',
+          tag: '自定义模板区',
+          title: '自定义模板在这里导入与管理',
+          desc: '已为你展开自定义模板区：可以点击这里批量导入 .html 模板文件，也能切换分组、搜索、编辑或导出自己的模板。',
+          prepare: () => {
+            const customBtn = document.querySelector('.tmpl-btn[data-tmpl="custom"]');
+            if (customBtn) customBtn.click();
+          }
         },
         {
-          selector: '#globalSettingsBtn',
-          tag: '设置 & 云端恢复',
-          title: '云端恢复、清晰度与悬浮球设置',
-          desc: '点右上角这个齿轮图标打开设置，最上面就是「备份到云端」和「恢复此账号」，换设备或重装后从这里拉取云端数据；下方还能调节清晰度和悬浮球。'
+          selector: '#openSquareBtn',
+          tag: '配方广场',
+          title: '配方广场在这里领养别人做的模板',
+          desc: '就在自定义模板区左上角，点开「配方广场」可以浏览和一键领养大家做好的好看模板，还能分享你自己的模板。',
+          prepare: () => {
+            const customBtn = document.querySelector('.tmpl-btn[data-tmpl="custom"]');
+            if (customBtn) customBtn.click();
+          }
+        },
+        {
+          selector: '#cloudDownloadBtn',
+          tag: '云端恢复与备份',
+          title: '云端恢复在这里（设置最上方）',
+          desc: '已为你打开右上角齿轮设置：最上方就是「备份到云端」和「恢复此账号」，换设备或重装后从这里恢复云端数据；往下拉还能调清晰度和悬浮球。',
+          prepare: () => {
+            const sm = document.getElementById('settingsModal');
+            if (sm && sm.classList.contains('hidden')) document.getElementById('globalSettingsBtn')?.click();
+          }
         },
         {
           selector: '#importDataInput',
-          tag: '导入全站备份',
-          title: '导入与导出本地备份',
-          desc: '右上角向下箭头可导入全站备份 .json 文件，旁边的向上箭头可导出全站数据与配方，最右边的相机图标同样可以保存出图。'
+          tag: '顶栏本地备份',
+          title: '导入导出全站本地备份',
+          desc: '关闭设置后，顶栏向下箭头可导入全站备份 .json 文件，向上箭头可导出全部数据与配方。',
+          prepare: () => {
+            const sm = document.getElementById('settingsModal');
+            if (sm && !sm.classList.contains('hidden')) document.getElementById('closeSettingsBtn')?.click();
+          }
         }
       ];
 
@@ -13540,6 +13588,8 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
             localStorage.setItem(FLOAT_INIT_KEY, '1');
             if (typeof state !== 'undefined') {
               state.floatExport = true;
+              state.floatSize = state.floatSize || 36;
+              if (state.floatSize === 44) state.floatSize = 36;
               const chk = document.getElementById('floatExportCheck');
               if (chk) chk.checked = true;
               const fb = document.getElementById('floatExportBtn');
@@ -13551,6 +13601,14 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         } catch (e) {}
       }
 
+      function isElementVisible(el) {
+        if (!el) return false;
+        const cs = window.getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      }
+
       function positionSpotlight(target, tagText) {
         const spot = document.getElementById('paipaiGuideSpotlight');
         const tag = document.getElementById('paipaiGuideTag');
@@ -13558,7 +13616,7 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         if (!spot || !card) return;
         if (tag) tag.textContent = tagText || '看这里';
 
-        if (!target || target.offsetParent === null) {
+        if (!isElementVisible(target)) {
           spot.style.width = '0px';
           spot.style.height = '0px';
           spot.style.left = '50%';
@@ -13603,9 +13661,8 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         const nextBtn = document.getElementById('paipaiGuideNext');
         if (!overlay || !step) return;
 
-        if (step.selector === '#floatExportBtn') {
-          const fb = document.getElementById('floatExportBtn');
-          if (fb) fb.classList.remove('hidden');
+        if (typeof step.prepare === 'function') {
+          try { step.prepare(); } catch (e) {}
         }
 
         badge.textContent = `${currentIdx + 1} / ${steps.length}`;
@@ -13614,22 +13671,29 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         prevBtn.style.display = currentIdx === 0 ? 'none' : '';
         nextBtn.textContent = currentIdx === steps.length - 1 ? '开始使用' : '下一步';
 
-        let target = document.querySelector(step.selector);
-        if (target && target.tagName === 'INPUT' && target.type === 'file' && target.parentElement) {
-          target = target.parentElement;
-        }
         overlay.classList.add('active');
-        if (target && target.offsetParent !== null) {
-          try { target.scrollIntoView({ behavior: 'auto', block: 'center' }); } catch (e) {}
-          setTimeout(() => positionSpotlight(target, step.tag), 60);
-        } else {
-          positionSpotlight(null, step.tag);
-        }
+        setTimeout(() => {
+          let target = document.querySelector(step.selector);
+          if (target && target.tagName === 'INPUT' && target.type === 'file' && target.parentElement) {
+            target = target.parentElement;
+          }
+          if (target && isElementVisible(target)) {
+            const cs = window.getComputedStyle(target);
+            if (cs.position !== 'fixed') {
+              try { target.scrollIntoView({ behavior: 'auto', block: 'center' }); } catch (e) {}
+            }
+            setTimeout(() => positionSpotlight(target, step.tag), 90);
+          } else {
+            positionSpotlight(null, step.tag);
+          }
+        }, 180);
       }
 
       function closeGuide() {
         const overlay = document.getElementById('paipaiGuideOverlay');
         if (overlay) overlay.classList.remove('active');
+        const sm = document.getElementById('settingsModal');
+        if (sm && !sm.classList.contains('hidden')) document.getElementById('closeSettingsBtn')?.click();
         try { localStorage.setItem(GUIDE_KEY, '1'); } catch (e) {}
       }
 
@@ -13650,7 +13714,7 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
       document.getElementById('replayOnboardingBtn')?.addEventListener('click', () => {
         const settingsClose = document.getElementById('closeSettingsBtn');
         if (settingsClose) settingsClose.click();
-        setTimeout(() => window.startPaipaiGuide(true), 200);
+        setTimeout(() => window.startPaipaiGuide(true), 220);
       });
 
       function isUnlocked() {
