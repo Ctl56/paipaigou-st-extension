@@ -13512,7 +13512,7 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
   <script>
     (function initPaipaiOnboarding() {
       const GUIDE_KEY = 'paipaigou_onboarding_done_v5';
-      const FLOAT_INIT_KEY = 'paipaigou_float_default_v2';
+      const FLOAT_INIT_KEY = 'paipaigou_float_default_v3';
 
       function closeGlobalSettingsIfOpen() {
         const gm = document.getElementById('globalSettingsModal');
@@ -13604,6 +13604,10 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
               if (!state.floatSize || state.floatSize === 44) state.floatSize = 36;
               const chk = document.getElementById('floatExportCheck');
               if (chk) chk.checked = true;
+              const rng = document.getElementById('floatSizeRange');
+              if (rng) rng.value = String(state.floatSize);
+              const disp = document.getElementById('floatSizeDisplay');
+              if (disp) disp.textContent = state.floatSize + 'px';
               const fb = document.getElementById('floatExportBtn');
               if (fb) fb.classList.remove('hidden');
               if (typeof saveState === 'function') saveState();
