@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -167,7 +167,6 @@ function ensureImageSaveModal() {
             </div>
             <div class="paipaigou-img-foot" style="flex-wrap:wrap;gap:6px;">
                 <button type="button" id="paipaigou-img-share">存到相册</button>
-                <button type="button" id="paipaigou-img-copy">复制图片</button>
                 <button type="button" id="paipaigou-img-download">下载文件</button>
             </div>
         </div>
@@ -205,35 +204,6 @@ function ensureImageSaveModal() {
         }
     });
 
-    imgModalEl.querySelector('#paipaigou-img-copy').addEventListener('click', async () => {
-        const btn = imgModalEl.querySelector('#paipaigou-img-copy');
-        if (!lastExportImage.dataUrl) return;
-        try {
-            const img = new Image();
-            img.src = lastExportBlobUrl || lastExportImage.dataUrl;
-            await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
-            const canvas = document.createElement('canvas');
-            canvas.width = img.naturalWidth || img.width;
-            canvas.height = img.naturalHeight || img.height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0);
-            const pngBlob = await new Promise(res => canvas.toBlob(res, 'image/png'));
-            if (pngBlob && navigator.clipboard && typeof ClipboardItem !== 'undefined') {
-                await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
-                if (btn) {
-                    const orig = btn.textContent;
-                    btn.textContent = '已复制';
-                    setTimeout(() => { btn.textContent = orig; }, 1500);
-                }
-                return;
-            }
-        } catch (e) {}
-        if (btn) {
-            const orig = btn.textContent;
-            btn.textContent = '当前环境不支持复制';
-            setTimeout(() => { btn.textContent = orig; }, 1800);
-        }
-    });
 
     imgModalEl.querySelector('#paipaigou-img-download').addEventListener('click', () => {
         if (!lastExportBlobUrl && !lastExportImage.dataUrl) return;

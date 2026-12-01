@@ -847,9 +847,9 @@ textarea {
          <!-- 3. 悬浮导出球板块 -->
          <div class="py-4 space-y-3">
             <div class="flex items-center justify-between">
-              <span class="text-[12px] font-bold text-slate-400 tracking-wider">悬浮导出球</span>
+              <span class="text-[12px] font-bold text-slate-400 tracking-wider">悬浮导出球（单击直接保存图片）</span>
               <label class="flex items-center gap-1.5 cursor-pointer text-[12px] font-bold text-slate-700 dark:text-slate-300">
-                <input type="checkbox" id="floatExportCheck" class="rounded border-slate-300 text-[#c5b9bc] focus:ring-[#c5b9bc]" /> 
+                <input type="checkbox" id="floatExportCheck" class="rounded border-slate-300 text-[#c5b9bc] focus:ring-[#c5b9bc]" checked /> 
                 显示
               </label>
             </div>
@@ -861,6 +861,7 @@ textarea {
                   <input type="color" id="floatBgColorPicker" value="#d8cdd0" class="absolute -top-2 -left-2 w-10 h-10 cursor-pointer" />
                 </div>
                 <button id="resetFloatPosBtn" class="px-2.5 py-1 text-[11px] text-slate-500 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 rounded-lg transition font-medium">重置位置</button>
+            <button type="button" id="replayOnboardingBtn" class="w-full py-2 mt-2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-600 dark:text-slate-300 rounded-xl text-[12px] font-bold transition">重新查看新手引导</button>
               </div>
             </div>
 
@@ -6073,7 +6074,7 @@ ao3Top: 'show', ao3Meta: 'show', ao3Summary: 'show',
       wbDevice: 'iPhone', wbLocation: 'Guangdong', wbPrivacy: 'public', wbTopBar: 'show', wbTopIcon: true, wbTopRight: 'collect', wbBottomActions: 'show', wbVerified: false,
       reposts: '249', comments: '3', likes: '223', bookmarks: '12', views: '8',
       twTopRight: 'xcom', twReplyStyle: 'avatar', verified: false, grok: false, twShareTip: false,
-      igBottomActions: 'show', floatExport: false, floatSize: 44, floatX: null, floatY: null, floatImgUrl: '',
+      igBottomActions: 'show', floatExport: true, floatSize: 44, floatX: null, floatY: null, floatImgUrl: '',
       fontSize: 15, lineHeight: 1.6, borderRadius: 0, letterSpacing: 0, exportPadding: 'p-0', cardWidth: 'max-w-[500px]',imgMaxHeight: 0, imgRadius: -1, timeFontSize: 0, imgWidth: 0, imgAlign: 'default', imgRatio: 'auto', imgOrient: 'land',
       bookChapter: '', bookChapterStyle: 'center-bold', bookTitle: '百年孤独', bookAuthor: '马尔克斯', bookPageNum: '1', bookPageFormat: 'dash', bookStyle: 'vintage', bookLayout: 'novel', bookTitleZone: 'header', bookTitleAlign: 'between', bookPageZone: 'footer', bookPageAlign: 'center', bookCustomBgColor: '#f4ebd9', bookCustomBgImg: '',
 lbxTopBar: 'show', lbxTrailerStyle: 'pill', lbxTheme: 'default', lbxThemeLevel: 80, lbxNoiseLevel: 15, lbxStarColor: '#00e054', lbxYear: '2000', lbxMins: '96', lbxRatingsShow: 'show', lbxScore: '4.7', lbxReviewShow: true, lbxUserStars: '★★★★½', lbxSubtitle: '시월애', lbxPosterBorder: true,
@@ -6546,7 +6547,7 @@ if(gid('chatSkinSelect')) gid('chatSkinSelect').value = state.chatSkin || 'wecha
       if(gid('grokCheck')) gid('grokCheck').checked = state.grok || false;
       if(gid('quoteCheck')) gid('quoteCheck').checked = state.quoteOn || false;
       if(gid('twShareTipCheck')) gid('twShareTipCheck').checked = state.twShareTip || false;
-      if(gid('floatExportCheck')) gid('floatExportCheck').checked = state.floatExport || false;
+      if(gid('floatExportCheck')) gid('floatExportCheck').checked = state.floatExport !== false;
       
       // 🌟 核心修复：补全实体书缺失的勾选开关读取（加粗、肌理、噪点等）
       if(gid('bookChapterBoldCheck')) gid('bookChapterBoldCheck').checked = state.bookChapterBold !== false;
@@ -7977,7 +7978,7 @@ if (lbxPosterWrap && state.tmpl === 'letterboxd') {
       
       const fb = gid('floatExportBtn');
       if (fb) {
-        fb.classList.toggle('hidden', !state.floatExport);
+        fb.classList.toggle('hidden', state.floatExport === false);
         const sz = state.floatSize || 44;
        fb.style.width = `${sz}px`;
         fb.style.height = `${sz}px`;
@@ -13310,6 +13311,257 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
       const btn = document.getElementById('exportBtn');
       if (btn) btn.click();
     });
+  </script>
+
+
+  <style>
+    #paipaiGuideBackdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1000000;
+      background: rgba(15, 23, 42, 0.56);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px;
+      padding-bottom: max(20px, env(safe-area-inset-bottom, 20px));
+      box-sizing: border-box;
+    }
+    #paipaiGuideBackdrop.active {
+      display: flex;
+    }
+    #paipaiGuideCard {
+      width: 100%;
+      max-width: 390px;
+      background: #ffffff;
+      color: #334155;
+      border-radius: 18px;
+      padding: 16px 18px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.28);
+      border: 1px solid #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .paipai-guide-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .paipai-guide-step {
+      font-size: 11px;
+      font-weight: 700;
+      color: #8b7e81;
+      background: #f4eff0;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    #paipaiGuideSkip {
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    #paipaiGuideTitle {
+      font-size: 15px;
+      font-weight: 700;
+      color: #1e293b;
+      margin: 0;
+    }
+    #paipaiGuideDesc {
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: #475569;
+      margin: 0;
+    }
+    .paipai-guide-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .paipai-guide-btn {
+      border-radius: 10px;
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #475569;
+    }
+    .paipai-guide-btn.primary {
+      background: #8b7e81;
+      border-color: #8b7e81;
+      color: #ffffff;
+    }
+    .paipai-guide-highlight {
+      position: relative !important;
+      z-index: 1000001 !important;
+      box-shadow: 0 0 0 3px #c5b9bc, 0 0 0 7px rgba(255, 255, 255, 0.9) !important;
+      border-radius: 12px !important;
+    }
+  </style>
+
+  <div id="paipaiGuideBackdrop">
+    <div id="paipaiGuideCard">
+      <div class="paipai-guide-top">
+        <span class="paipai-guide-step" id="paipaiGuideStepBadge">1 / 5</span>
+        <button type="button" id="paipaiGuideSkip">跳过</button>
+      </div>
+      <h4 id="paipaiGuideTitle">欢迎使用排排狗</h4>
+      <p id="paipaiGuideDesc"></p>
+      <div class="paipai-guide-actions">
+        <button type="button" class="paipai-guide-btn" id="paipaiGuidePrev">上一步</button>
+        <button type="button" class="paipai-guide-btn primary" id="paipaiGuideNext">下一步</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function initPaipaiOnboarding() {
+      const GUIDE_KEY = 'paipaigou_onboarding_done_v1';
+      const FLOAT_INIT_KEY = 'paipaigou_float_default_v1';
+      const steps = [
+        {
+          selector: '#floatExportBtn',
+          title: '悬浮导出球（单击直接存图）',
+          desc: '悬浮导出球已默认开启。平时编辑完内容后，直接单击这个悬浮球就能立刻保存图片，按住拖动可以放到屏幕任意顺手的位置；不需要时也可以在设置里关闭。'
+        },
+        {
+          selector: '#textEditor',
+          title: '正文编辑区 & 酒馆联动',
+          desc: '在这里直接输入或修改正文。在酒馆聊天界面划选句子或双击段落，点击「+ 攒句」可以收集多段内容并拖动排序，再一键直接填入这里。'
+        },
+        {
+          selector: '.tmpl-btn[data-tmpl="custom"]',
+          title: '平台样式与自定义模板',
+          desc: '在这里切换小红书、微博、实体书、AO3 等排版样式，或切到「自定义」导入自己的 .html 模板与配方广场领养的配方。'
+        },
+        {
+          selector: '#importDataInput',
+          title: '顶部导入、备份与设置',
+          desc: '顶栏图标可以导入/导出全站备份 JSON、点击相机图标出图，或打开设置管理云端账号恢复与默认清晰度。'
+        },
+        {
+          selector: '#exportBtn',
+          title: '自由切清晰度与保存图片',
+          desc: '出图弹窗顶部可直接切换 1.5x / 2x / 3x 清晰度和 JPG / PNG 格式。使用 iPhone 时建议用 Safari 浏览器本体打开酒馆，长按预览图即可直接存储到相册。'
+        }
+      ];
+
+      let currentIdx = 0;
+      let highlightedEl = null;
+
+      function clearHighlight() {
+        if (highlightedEl) {
+          highlightedEl.classList.remove('paipai-guide-highlight');
+          highlightedEl = null;
+        }
+      }
+
+      function ensureDefaultFloatOn() {
+        try {
+          if (!localStorage.getItem(FLOAT_INIT_KEY)) {
+            localStorage.setItem(FLOAT_INIT_KEY, '1');
+            if (typeof state !== 'undefined') {
+              state.floatExport = true;
+              const chk = document.getElementById('floatExportCheck');
+              if (chk) chk.checked = true;
+              const fb = document.getElementById('floatExportBtn');
+              if (fb) fb.classList.remove('hidden');
+              if (typeof saveState === 'function') saveState();
+              if (typeof updateRender === 'function') updateRender();
+            }
+          }
+        } catch (e) {}
+      }
+
+      function renderStep() {
+        clearHighlight();
+        const step = steps[currentIdx];
+        const backdrop = document.getElementById('paipaiGuideBackdrop');
+        const badge = document.getElementById('paipaiGuideStepBadge');
+        const title = document.getElementById('paipaiGuideTitle');
+        const desc = document.getElementById('paipaiGuideDesc');
+        const prevBtn = document.getElementById('paipaiGuidePrev');
+        const nextBtn = document.getElementById('paipaiGuideNext');
+        if (!backdrop || !step) return;
+
+        badge.textContent = `${currentIdx + 1} / ${steps.length}`;
+        title.textContent = step.title;
+        desc.textContent = step.desc;
+        prevBtn.style.display = currentIdx === 0 ? 'none' : '';
+        nextBtn.textContent = currentIdx === steps.length - 1 ? '开始使用' : '下一步';
+
+        let target = document.querySelector(step.selector);
+        if (target && target.tagName === 'INPUT' && target.type === 'file' && target.parentElement) {
+          target = target.parentElement;
+        }
+        if (target && target.offsetParent !== null) {
+          highlightedEl = target;
+          target.classList.add('paipai-guide-highlight');
+          try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        }
+        backdrop.classList.add('active');
+      }
+
+      function closeGuide() {
+        clearHighlight();
+        const backdrop = document.getElementById('paipaiGuideBackdrop');
+        if (backdrop) backdrop.classList.remove('active');
+        try { localStorage.setItem(GUIDE_KEY, '1'); } catch (e) {}
+      }
+
+      window.startPaipaiGuide = function(force) {
+        if (!force && localStorage.getItem(GUIDE_KEY)) return;
+        currentIdx = 0;
+        renderStep();
+      };
+
+      document.getElementById('paipaiGuideSkip')?.addEventListener('click', closeGuide);
+      document.getElementById('paipaiGuidePrev')?.addEventListener('click', () => {
+        if (currentIdx > 0) { currentIdx--; renderStep(); }
+      });
+      document.getElementById('paipaiGuideNext')?.addEventListener('click', () => {
+        if (currentIdx < steps.length - 1) { currentIdx++; renderStep(); }
+        else closeGuide();
+      });
+      document.getElementById('replayOnboardingBtn')?.addEventListener('click', () => {
+        const settingsClose = document.getElementById('closeSettingsBtn');
+        if (settingsClose) settingsClose.click();
+        setTimeout(() => window.startPaipaiGuide(true), 200);
+      });
+
+      function isUnlocked() {
+        const lock = document.getElementById('lockScreen');
+        if (!localStorage.getItem('paipaigou_qq_login')) return false;
+        if (!lock) return true;
+        const st = window.getComputedStyle(lock);
+        return st.display === 'none' || st.visibility === 'hidden' || lock.classList.contains('hidden');
+      }
+
+      window.addEventListener('load', () => {
+        setTimeout(ensureDefaultFloatOn, 300);
+        if (localStorage.getItem(GUIDE_KEY)) return;
+        let tries = 0;
+        const timer = setInterval(() => {
+          tries++;
+          if (isUnlocked()) {
+            clearInterval(timer);
+            ensureDefaultFloatOn();
+            setTimeout(() => window.startPaipaiGuide(false), 450);
+          } else if (tries > 600) {
+            clearInterval(timer);
+          }
+        }, 500);
+      });
+    })();
   </script>
 
 </body>
