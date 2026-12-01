@@ -6269,7 +6269,17 @@ thQuoteOn: false, thQuoteName: '排排狗', thQuoteTime: '2h', thQuoteContent: '
           delete lsState[k];
         }
       });
-      try { localStorage.setItem('snapshot_state_v9', JSON.stringify(lsState)); } catch (e) {}
+      const lsJsonStr = JSON.stringify(lsState);
+      try {
+        localStorage.setItem('snapshot_state_v9', lsJsonStr);
+      } catch (e) {
+        // 如果同源 localStorage 满了，先清理可重建的快照历史与已在 IndexedDB 里的超大模板包，再重存当前设置
+        try {
+          localStorage.removeItem('paipai_history');
+          localStorage.removeItem('snapshot_custom_presets');
+          localStorage.setItem('snapshot_state_v9', lsJsonStr);
+        } catch (e2) {}
+      }
       if ((window.__paipaiUserEdited || window.__paipaiInitDone) && window.parent && window.parent !== window) {
         clearTimeout(window.__paipaiParentSyncTimer);
         window.__paipaiParentSyncTimer = setTimeout(() => {
@@ -6300,6 +6310,23 @@ thQuoteOn: false, thQuoteName: '排排狗', thQuoteTime: '2h', thQuoteContent: '
       }
 
       // 👉 使用我们的“纯原生引擎”安全读取高清大图，无视任何网络封锁
+      if (typeof paipaiDB !== 'undefined' && paipaiDB.getItem && !window.__paipaiDbStateChecked) {
+        window.__paipaiDbStateChecked = true;
+        paipaiDB.getItem('snapshot_state_v9').then(dbSt => {
+          if (dbSt && typeof dbSt === 'object') {
+            let lsTs = 0;
+            try { lsTs = Number((JSON.parse(localStorage.getItem('snapshot_state_v9') || '{}'))._savedAt || 0); } catch (e) {}
+            const dbTs = Number(dbSt._savedAt || 0);
+            if (!localStorage.getItem('snapshot_state_v9') || dbTs > lsTs) {
+              Object.assign(state, dbSt);
+              try { localStorage.setItem('snapshot_state_v9', JSON.stringify(dbSt)); } catch (e) {}
+              loadState();
+              if (typeof updateRender === 'function') updateRender();
+            }
+          }
+        }).catch(() => {});
+      }
+
       paipaiDB.getItem('snapshot_heavy_images').then(heavyData => {
         if (heavyData) {
           if (heavyData.postImages && heavyData.postImages.length > 0) state.postImages = heavyData.postImages;
