@@ -476,7 +476,7 @@ textarea {
         <!-- 导入：换成了原本的向下箭头 -->
         <label class="cursor-pointer text-slate-400 hover:text-slate-600 transition active:scale-95 mb-0 flex items-center justify-center" title="导入">
           <i class="ph-bold ph-download-simple text-[13px]"></i>
-          <input type="file" id="importDataInput" accept=".json" class="hidden" />
+          <input type="file" id="importDataInput" accept=".json,application/json" class="sr-only" />
         </label>
         
         <!-- 备份：换成了原本的向上箭头 -->
@@ -3510,7 +3510,7 @@ window.addEventListener('DOMContentLoaded', () => {
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded text-[10px] font-bold transition mb-0">
-                  导入 <input type="file" id="customTmplUpload" accept=".html,.txt,.json" multiple class="hidden" />
+                  导入 <input type="file" id="customTmplUpload" accept=".html,.txt,.json,text/html,application/json" multiple class="sr-only" />
                 </label>
                 <button type="button" id="exportTmplBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded text-[10px] font-bold transition">导出</button>
                 <button type="button" id="exportGroupTmplBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded text-[10px] font-bold transition">打包该组</button>
@@ -5305,16 +5305,26 @@ if (squareMode === 'home' && window.squareHasMore) {
                         htmlToSave = `<!-- @paipai_inspired: ${selectedSquareItem.author} 的 ${selectedSquareItem.name} -->\n` + htmlToSave;
                     }
                     customPresets[newName] = htmlToSave;
-                    localStorage.setItem('snapshot_custom_presets', JSON.stringify(customPresets));
+                    if (typeof window.paipaiSavePreset === 'function') {
+                        window.paipaiSavePreset('snapshot_custom_presets', customPresets);
+                    } else {
+                        try { localStorage.setItem('snapshot_custom_presets', JSON.stringify(customPresets)); } catch(err) {}
+                    }
                     
                     let customGroups = JSON.parse(localStorage.getItem('snapshot_custom_groups') || '[]');
                     if (!customGroups.includes('狗狗乐园')) { 
                         customGroups.push('狗狗乐园'); 
-                        localStorage.setItem('snapshot_custom_groups', JSON.stringify(customGroups)); 
+                        if (typeof window.paipaiSavePreset === 'function') {
+                            window.paipaiSavePreset('snapshot_custom_groups', customGroups);
+                        } else {
+                            try { localStorage.setItem('snapshot_custom_groups', JSON.stringify(customGroups)); } catch(err) {}
+                        }
                     }
                     
                     state.tmpl = 'custom';
                     state.customTmpl = htmlToSave;
+                    const customTabBtn = document.querySelector('.tmpl-btn[data-tmpl="custom"]');
+                    if (customTabBtn) customTabBtn.click();
                     if (typeof gid === 'function') {
                       if (gid('customTmplTextarea')) gid('customTmplTextarea').value = htmlToSave;
                     }
@@ -10463,8 +10473,10 @@ const thQModal = gid('thQuoteModal');
       }
  
       setTimeout(() => {
+        const isMobileExport = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        const safeRatio = isMobileExport ? ((card.scrollHeight || 0) > 3200 ? 1.5 : 2) : 3;
         const exportOptions = { 
-            pixelRatio: 3, 
+            pixelRatio: safeRatio, 
             backgroundColor: 'rgba(0, 0, 0, 0)', 
             style: { margin: '0', background: 'transparent' },
             skipFonts: false,
@@ -10474,10 +10486,11 @@ const thQModal = gid('thQuoteModal');
             }
         };
         
-        htmlToImage.toPng(card, exportOptions)
-          .then(() => {
-            return htmlToImage.toPng(card, exportOptions);
-          })
+        const renderPromise = isMobileExport
+          ? htmlToImage.toPng(card, exportOptions)
+          : htmlToImage.toPng(card, exportOptions).then(() => htmlToImage.toPng(card, exportOptions));
+
+        renderPromise
           .then(dataUrl => {
             // 🌟 截图成功后，立刻解除锁定并恢复
             if (igGrid && igSl > 0) {
@@ -10852,9 +10865,18 @@ const thQModal = gid('thQuoteModal');
       }
 
       if (importedCount > 0) {
-        localStorage.setItem('snapshot_custom_presets', JSON.stringify(customPresets));
-        localStorage.setItem('snapshot_custom_groups', JSON.stringify(customGroups));
-        
+        if (typeof window.paipaiSavePreset === 'function') {
+          await window.paipaiSavePreset('snapshot_custom_presets', customPresets);
+          await window.paipaiSavePreset('snapshot_custom_groups', customGroups);
+        } else {
+          try { localStorage.setItem('snapshot_custom_presets', JSON.stringify(customPresets)); } catch(err) {}
+          try { localStorage.setItem('snapshot_custom_groups', JSON.stringify(customGroups)); } catch(err) {}
+        }
+
+        state.tmpl = 'custom';
+        const customTabBtn = document.querySelector('.tmpl-btn[data-tmpl="custom"]');
+        if (customTabBtn) customTabBtn.click();
+
         if (lastImportedName) {
           state.customTmpl = customPresets[lastImportedName];
           if (gid('customTmplTextarea')) gid('customTmplTextarea').value = state.customTmpl;
@@ -11755,20 +11777,25 @@ const thQModal = gid('thQuoteModal');
         const text = await data.text();
         const pkg = JSON.parse(text);
 
-        // 还原各项设置
+        // 还原各项设置（优先写入无限容量的 IndexedDB，并安全同步 localStorage）
         if (pkg.state) await window.safeWriteRestoredState(pkg.state);
-        if (pkg.presets) localStorage.setItem('snapshot_custom_presets', JSON.stringify(pkg.presets));
-        if (pkg.censorPresets) localStorage.setItem('snapshot_censor_presets', JSON.stringify(pkg.censorPresets));
-        if (pkg.basicPresets) localStorage.setItem('snapshot_basic_presets', JSON.stringify(pkg.basicPresets));
-        if (pkg.fontPresets) localStorage.setItem('snapshot_font_presets', JSON.stringify(pkg.fontPresets));
-        if (pkg.colorPresets) localStorage.setItem('snapshot_color_presets', JSON.stringify(pkg.colorPresets));
-        if (pkg.transPresets) localStorage.setItem('snapshot_trans_presets', JSON.stringify(pkg.transPresets));
-        if (pkg.mockupPresets) localStorage.setItem('snapshot_mockup_presets', JSON.stringify(pkg.mockupPresets));
-        if (pkg.bookPresets) localStorage.setItem('snapshot_book_presets', JSON.stringify(pkg.bookPresets));
-        if (pkg.ao3Presets) localStorage.setItem('snapshot_ao3_presets', JSON.stringify(pkg.ao3Presets));
-        if (pkg.cssPresets) localStorage.setItem('snapshot_effect_css_presets', JSON.stringify(pkg.cssPresets));
-        if (pkg.textPresets) localStorage.setItem('snapshot_text_presets', JSON.stringify(pkg.textPresets));
-        if (pkg.customGroups) localStorage.setItem('snapshot_custom_groups', JSON.stringify(pkg.customGroups));
+        const saveCloudKey = async (k, val) => {
+          if (!val) return;
+          if (typeof window.paipaiSavePreset === 'function') await window.paipaiSavePreset(k, val);
+          else { try { localStorage.setItem(k, JSON.stringify(val)); } catch(e) {} }
+        };
+        await saveCloudKey('snapshot_custom_presets', pkg.presets);
+        await saveCloudKey('snapshot_censor_presets', pkg.censorPresets);
+        await saveCloudKey('snapshot_basic_presets', pkg.basicPresets);
+        await saveCloudKey('snapshot_font_presets', pkg.fontPresets);
+        await saveCloudKey('snapshot_color_presets', pkg.colorPresets);
+        await saveCloudKey('snapshot_trans_presets', pkg.transPresets);
+        await saveCloudKey('snapshot_mockup_presets', pkg.mockupPresets);
+        await saveCloudKey('snapshot_book_presets', pkg.bookPresets);
+        await saveCloudKey('snapshot_ao3_presets', pkg.ao3Presets);
+        await saveCloudKey('snapshot_effect_css_presets', pkg.cssPresets);
+        await saveCloudKey('snapshot_text_presets', pkg.textPresets);
+        await saveCloudKey('snapshot_custom_groups', pkg.customGroups);
 
         // 还原本地字体库
         if (pkg.cFonts) {
@@ -11838,31 +11865,46 @@ const thQModal = gid('thQuoteModal');
 
           if (data.state) await window.safeWriteRestoredState({ ...state, ...data.state });
 
-          const mergePreset = (key, importedData) => {
+          const mergePreset = async (key, importedData, memObj) => {
             if (!importedData || typeof importedData !== 'object') return;
-            try {
-              const current = JSON.parse(localStorage.getItem(key) || '{}');
-              localStorage.setItem(key, JSON.stringify({ ...current, ...importedData }));
-            } catch (err) {
-              console.warn('导入项超出存储限制:', key, err);
+            let current = {};
+            try { current = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) {}
+            if (typeof paipaiDB !== 'undefined' && paipaiDB.getItem) {
+              try {
+                const dbVal = await paipaiDB.getItem(key);
+                if (dbVal && typeof dbVal === 'object') current = { ...dbVal, ...current };
+              } catch (e) {}
+            }
+            const merged = { ...current, ...importedData };
+            if (memObj && typeof memObj === 'object') Object.assign(memObj, merged);
+            if (typeof window.paipaiSavePreset === 'function') {
+              await window.paipaiSavePreset(key, merged);
+            } else {
+              try { localStorage.setItem(key, JSON.stringify(merged)); } catch (err) {}
             }
           };
 
-          mergePreset('snapshot_custom_presets', data.presets);
-          mergePreset('snapshot_censor_presets', data.censorPresets);
-          mergePreset('snapshot_basic_presets', data.basicPresets);
-          mergePreset('snapshot_font_presets', data.fontPresets);
-          mergePreset('snapshot_color_presets', data.colorPresets);
-          mergePreset('snapshot_trans_presets', data.transPresets);
-          mergePreset('snapshot_mockup_presets', data.mockupPresets);
-          mergePreset('snapshot_book_presets', data.bookPresets);
-          mergePreset('snapshot_ao3_presets', data.ao3Presets);
-          mergePreset('snapshot_effect_css_presets', data.cssPresets);
-          mergePreset('snapshot_text_presets', data.textPresets);
+          await mergePreset('snapshot_custom_presets', data.presets, typeof customPresets !== 'undefined' ? customPresets : null);
+          await mergePreset('snapshot_censor_presets', data.censorPresets);
+          await mergePreset('snapshot_basic_presets', data.basicPresets);
+          await mergePreset('snapshot_font_presets', data.fontPresets);
+          await mergePreset('snapshot_color_presets', data.colorPresets);
+          await mergePreset('snapshot_trans_presets', data.transPresets);
+          await mergePreset('snapshot_mockup_presets', data.mockupPresets);
+          await mergePreset('snapshot_book_presets', data.bookPresets);
+          await mergePreset('snapshot_ao3_presets', data.ao3Presets);
+          await mergePreset('snapshot_effect_css_presets', data.cssPresets);
+          await mergePreset('snapshot_text_presets', data.textPresets);
 
           if (Array.isArray(data.customGroups)) {
-            const curGroups = JSON.parse(localStorage.getItem('snapshot_custom_groups') || '[]');
-            localStorage.setItem('snapshot_custom_groups', JSON.stringify([...new Set([...curGroups, ...data.customGroups])]));
+            let curGroups = [];
+            try { curGroups = JSON.parse(localStorage.getItem('snapshot_custom_groups') || '[]'); } catch (e) {}
+            const mergedGroups = [...new Set([...curGroups, ...data.customGroups])];
+            if (typeof window.paipaiSavePreset === 'function') {
+              await window.paipaiSavePreset('snapshot_custom_groups', mergedGroups);
+            } else {
+              try { localStorage.setItem('snapshot_custom_groups', JSON.stringify(mergedGroups)); } catch(e) {}
+            }
           }
 
           if (data.cFonts && typeof data.cFonts === 'object') {
@@ -13053,9 +13095,46 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
       Object.keys(cleanState).forEach(k => { if (k.endsWith('_buffer')) delete cleanState[k]; });
       if (typeof paipaiDB !== 'undefined') {
         await paipaiDB.setItem('snapshot_heavy_images', heavyImages);
+        await paipaiDB.setItem('snapshot_state_v9', cleanState);
       }
-      localStorage.setItem('snapshot_state_v9', JSON.stringify(cleanState));
+      try { localStorage.setItem('snapshot_state_v9', JSON.stringify(cleanState)); } catch (e) {}
     };
+
+    window.paipaiSavePreset = async function(key, obj) {
+      if (typeof paipaiDB !== 'undefined' && paipaiDB.setItem) {
+        try { await paipaiDB.setItem(key, obj); } catch (e) { console.warn('paipaiDB.setItem failed:', key, e); }
+      }
+      try { localStorage.setItem(key, JSON.stringify(obj)); } catch (e) { console.warn('localStorage quota fallback to paipaiDB:', key); }
+    };
+
+    window.addEventListener('load', () => {
+      setTimeout(async () => {
+        if (typeof paipaiDB === 'undefined' || !paipaiDB.getItem) return;
+        try {
+          const dbPresets = await paipaiDB.getItem('snapshot_custom_presets');
+          if (dbPresets && typeof dbPresets === 'object' && typeof customPresets !== 'undefined') {
+            if (Object.keys(dbPresets).length > Object.keys(customPresets).length) {
+              Object.assign(customPresets, dbPresets);
+              if (typeof renderTmplPresets === 'function') renderTmplPresets();
+            }
+          }
+          const dbGroups = await paipaiDB.getItem('snapshot_custom_groups');
+          if (Array.isArray(dbGroups) && dbGroups.length > 0) {
+            let curG = [];
+            try { curG = JSON.parse(localStorage.getItem('snapshot_custom_groups') || '[]'); } catch(e) {}
+            if (dbGroups.length > curG.length) {
+              try { localStorage.setItem('snapshot_custom_groups', JSON.stringify(dbGroups)); } catch(e) {}
+              if (typeof renderTmplPresets === 'function') renderTmplPresets();
+            }
+          }
+          const dbState = await paipaiDB.getItem('snapshot_state_v9');
+          if (dbState && typeof dbState === 'object' && typeof state !== 'undefined' && !localStorage.getItem('snapshot_state_v9')) {
+            Object.assign(state, dbState);
+            if (typeof updateRender === 'function') updateRender();
+          }
+        } catch (e) { console.warn('paipaiDB hydrate error:', e); }
+      }, 250);
+    });
 
     function applySillyTavernPayload(data) {
       if (!data) return;

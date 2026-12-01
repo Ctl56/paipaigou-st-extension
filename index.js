@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -96,6 +96,19 @@ function dataUrlToFile(dataUrl, fileName) {
     return new File([u8arr], fileName, { type: mime });
 }
 
+let lastExportBlobUrl = '';
+
+function dataUrlToBlob(dataUrl) {
+    const parts = dataUrl.split(',');
+    const mimeMatch = parts[0].match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+    const bstr = atob(parts[1] || '');
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) u8arr[n] = bstr.charCodeAt(n);
+    return new Blob([u8arr], { type: mime });
+}
+
 function ensureImageSaveModal() {
     if (imgModalEl) return imgModalEl;
 
@@ -109,10 +122,11 @@ function ensureImageSaveModal() {
                 <button type="button" id="paipaigou-img-close">关闭</button>
             </div>
             <div class="paipaigou-img-body">
-                <div class="paipaigou-img-tip">请直接长按下方图片 → 存储到“照片”</div>
+                <div class="paipaigou-img-tip">点击下方「存到相册」或长按图片存储到照片</div>
                 <img id="paipaigou-img-preview" src="" alt="排排狗出图" />
             </div>
             <div class="paipaigou-img-foot">
+                <button type="button" id="paipaigou-img-share">存到相册</button>
                 <button type="button" id="paipaigou-img-download">下载文件</button>
             </div>
         </div>
@@ -127,14 +141,18 @@ function ensureImageSaveModal() {
         if (e.target === imgModalEl) imgModalEl.classList.add('paipaigou-hidden');
     });
 
+    imgModalEl.querySelector('#paipaigou-img-share').addEventListener('click', () => {
+        const file = lastExportImage.file;
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: '排排狗分享' }).catch(() => {});
+        } else if (lastExportBlobUrl) {
+            triggerParentDownload(lastExportBlobUrl, lastExportImage.fileName || 'paipaigou.png');
+        }
+    });
+
     imgModalEl.querySelector('#paipaigou-img-download').addEventListener('click', () => {
-        if (!lastExportImage.dataUrl) return;
-        const a = document.createElement('a');
-        a.href = lastExportImage.dataUrl;
-        a.download = lastExportImage.fileName || 'paipaigou.png';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        if (!lastExportBlobUrl && !lastExportImage.dataUrl) return;
+        triggerParentDownload(lastExportBlobUrl || lastExportImage.dataUrl, lastExportImage.fileName || 'paipaigou.png');
     });
 
     return imgModalEl;
@@ -142,18 +160,45 @@ function ensureImageSaveModal() {
 
 function showImageSaveModal(dataUrl, fileName) {
     ensureImageSaveModal();
-    lastExportImage = { dataUrl, fileName };
-    imgModalEl.querySelector('#paipaigou-img-preview').src = dataUrl;
+    if (lastExportBlobUrl) {
+        try { URL.revokeObjectURL(lastExportBlobUrl); } catch (e) {}
+        lastExportBlobUrl = '';
+    }
+    const fname = fileName || 'paipaigou.png';
+    let fileObj = null;
+    try {
+        const blob = dataUrlToBlob(dataUrl);
+        lastExportBlobUrl = URL.createObjectURL(blob);
+        fileObj = new File([blob], fname, { type: blob.type || 'image/png' });
+    } catch (e) {
+        lastExportBlobUrl = dataUrl;
+    }
+    lastExportImage = { dataUrl, fileName: fname, file: fileObj };
+    imgModalEl.querySelector('#paipaigou-img-preview').src = lastExportBlobUrl || dataUrl;
+    const shareBtn = imgModalEl.querySelector('#paipaigou-img-share');
+    if (shareBtn) {
+        const canShareFile = !!(fileObj && navigator.canShare && navigator.canShare({ files: [fileObj] }));
+        shareBtn.style.display = canShareFile ? '' : 'none';
+    }
     imgModalEl.classList.remove('paipaigou-hidden');
 }
 
-function triggerParentDownload(dataUrl, fileName) {
+function triggerParentDownload(url, fileName) {
+    let href = url;
+    let revokeLater = false;
+    if (typeof url === 'string' && url.startsWith('data:')) {
+        try {
+            href = URL.createObjectURL(dataUrlToBlob(url));
+            revokeLater = true;
+        } catch (e) {}
+    }
     const a = document.createElement('a');
-    a.href = dataUrl;
+    a.href = href;
     a.download = fileName;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    if (revokeLater) setTimeout(() => { try { URL.revokeObjectURL(href); } catch (e) {} }, 5000);
 }
 
 function ensureFloatBar() {
