@@ -1,9 +1,10 @@
 /* 排排狗 SillyTavern 插件样式（严格作用域隔离） */
-#paipaigou-st-modal {
+#paipaigou-st-modal,
+#paipaigou-img-modal {
     position: fixed;
     inset: 0;
     z-index: 99990;
-    background: rgba(0, 0, 0, 0.65);
+    background: rgba(0, 0, 0, 0.72);
     backdrop-filter: blur(4px);
     display: flex;
     flex-direction: column;
@@ -13,8 +14,13 @@
     box-sizing: border-box;
 }
 
+#paipaigou-img-modal {
+    z-index: 99995;
+}
+
 #paipaigou-st-modal.paipaigou-hidden,
-#paipaigou-float-bar.paipaigou-hidden {
+#paipaigou-float-bar.paipaigou-hidden,
+#paipaigou-img-modal.paipaigou-hidden {
     display: none !important;
 }
 
@@ -51,7 +57,8 @@
     gap: 8px;
 }
 
-#paipaigou-st-topbar button {
+#paipaigou-st-topbar button,
+#paipaigou-img-dialog button {
     border: 1px solid #cbd5e1;
     background: #f8fafc;
     color: #334155;
@@ -63,7 +70,8 @@
     transition: all 0.15s ease;
 }
 
-#paipaigou-st-topbar button:hover {
+#paipaigou-st-topbar button:hover,
+#paipaigou-img-dialog button:hover {
     background: #e2e8f0;
 }
 
@@ -80,14 +88,14 @@
     background: #ffffff;
 }
 
-/* 划词 / 双击段落时直接弹出的快捷应用模板浮条 */
+/* 选句与排序浮条 */
 #paipaigou-float-bar {
     position: fixed;
     left: 50%;
-    bottom: 76px;
+    bottom: 72px;
     transform: translateX(-50%);
     z-index: 99985;
-    width: min(94vw, 540px);
+    width: min(94vw, 520px);
     background: rgba(255, 255, 255, 0.97);
     backdrop-filter: blur(10px);
     border: 1px solid #d8cdd0;
@@ -96,53 +104,27 @@
     padding: 10px 12px;
     color: #334155;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 
 .paipaigou-float-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    margin-bottom: 8px;
+    gap: 8px;
     font-size: 12px;
 }
 
 .paipaigou-float-preview {
-    color: #64748b;
+    color: #475569;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     flex: 1;
     min-width: 0;
-}
-
-.paipaigou-float-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-}
-
-.paipaigou-collect-btn {
-    border: 1px solid #c5b9bc;
-    background: #f4eff0;
-    color: #5a5052;
-    border-radius: 7px;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.paipaigou-clear-btn {
-    border: 1px solid #fecdd3;
-    background: #fff1f2;
-    color: #e11d48;
-    border-radius: 7px;
-    padding: 3px 7px;
-    font-size: 11px;
-    font-weight: 600;
-    cursor: pointer;
+    font-weight: 500;
 }
 
 .paipaigou-float-close {
@@ -155,29 +137,154 @@
     line-height: 1;
 }
 
-.paipaigou-float-tmpls {
+#paipaigou-collected-list {
+    max-height: 170px;
+    overflow-y: auto;
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 6px;
 }
 
-.paipaigou-float-tmpl-btn {
-    border: 1px solid #e2e8f0;
+.paipaigou-collected-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 12px;
+}
+
+.paipaigou-collected-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #334155;
+}
+
+.paipaigou-collected-ops {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.paipaigou-collected-ops button {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+    border-radius: 6px;
+    padding: 2px 6px;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.paipaigou-float-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.paipaigou-float-footer-left,
+.paipaigou-float-footer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.paipaigou-btn-soft {
+    border: 1px solid #c5b9bc;
+    background: #f4eff0;
+    color: #5a5052;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.paipaigou-btn-primary {
+    border: 1px solid #b5a6a8;
+    background: #d8cdd0;
     color: #334155;
     border-radius: 8px;
-    padding: 5px 10px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.paipaigou-btn-danger {
+    border: 1px solid #fecdd3;
+    background: #fff1f2;
+    color: #e11d48;
+    border-radius: 8px;
+    padding: 6px 10px;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.12s ease;
 }
 
-.paipaigou-float-tmpl-btn:hover,
-.paipaigou-float-tmpl-btn:active {
-    background: #f4eff0;
-    border-color: #c5b9bc;
-    color: #5a5052;
+/* iOS 相册保存弹窗 */
+#paipaigou-img-dialog {
+    width: 100%;
+    max-width: 480px;
+    max-height: 90dvh;
+    background: #ffffff;
+    border-radius: 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.paipaigou-img-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 13px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.paipaigou-img-body {
+    padding: 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    background: #f1f5f9;
+}
+
+.paipaigou-img-body img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+    -webkit-touch-callout: default !important;
+    user-select: auto !important;
+}
+
+.paipaigou-img-tip {
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.paipaigou-img-foot {
+    padding: 10px 14px;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    background: #ffffff;
 }
 
 @media (max-width: 768px) {
@@ -191,6 +298,6 @@
         border: none;
     }
     #paipaigou-float-bar {
-        bottom: 68px;
+        bottom: 64px;
     }
 }

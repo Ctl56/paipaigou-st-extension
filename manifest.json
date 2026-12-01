@@ -1,5 +1,5 @@
 {
-  "display_name": "排排狗 (PaiPaiGou)",
+  "display_name": "排排狗",
   "loading_order": 100,
   "requires": [],
   "optional": [],
@@ -7,6 +7,6 @@
   "js": "index.js",
   "css": "style.css",
   "author": "PaiPaiGou",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "auto_update": true
 }

@@ -10498,7 +10498,11 @@ const thQModal = gid('thQuoteModal');
             const blob = new Blob([u8arr], {type:mime});
             const file = new File([blob], fileName, { type: 'image/png' });
  
-            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            if (window.parent && window.parent !== window) {
+               window.parent.postMessage({ type: 'PAIPAIGOU_EXPORT_IMAGE', dataUrl, fileName }, window.location.origin);
+               btn.innerHTML = orig; btn.disabled = false;
+               showToast('已生成图片，长按即可存相册');
+            } else if (navigator.canShare && navigator.canShare({ files: [file] })) {
                navigator.share({ files: [file], title: '排排狗分享' })
                  .then(() => showToast('已呼出保存菜单'))
                  .catch(e => { 
@@ -11739,7 +11743,7 @@ const thQModal = gid('thQuoteModal');
         const pkg = JSON.parse(text);
 
         // 还原各项设置
-        if (pkg.state) localStorage.setItem('snapshot_state_v9', JSON.stringify(pkg.state));
+        if (pkg.state) await window.safeWriteRestoredState(pkg.state);
         if (pkg.presets) localStorage.setItem('snapshot_custom_presets', JSON.stringify(pkg.presets));
         if (pkg.censorPresets) localStorage.setItem('snapshot_censor_presets', JSON.stringify(pkg.censorPresets));
         if (pkg.basicPresets) localStorage.setItem('snapshot_basic_presets', JSON.stringify(pkg.basicPresets));
@@ -11790,13 +11794,21 @@ const thQModal = gid('thQuoteModal');
         cssPresets: JSON.parse(localStorage.getItem('snapshot_effect_css_presets') || '{}')
       };
       const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
       const dateStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      a.download = `排排狗全站备份_${dateStr}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const fileName = `排排狗全站备份_${dateStr}.json`;
+      const file = new File([blob], fileName, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).catch(() => {});
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
       if(typeof showToast === 'function') showToast('全站数据及配方已下载');
     });
 
@@ -11804,12 +11816,12 @@ const thQModal = gid('thQuoteModal');
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (ev) => {
+      reader.onload = async (ev) => {
         try {
           const data = JSON.parse(ev.target.result);
           
           // 深度合并逻辑：保留当前已有数据，将导入数据无损塞入，保证版本向下兼容
-          if (data.state) localStorage.setItem('snapshot_state_v9', JSON.stringify({ ...state, ...data.state }));
+          if (data.state) await window.safeWriteRestoredState({ ...state, ...data.state });
           
           const mergePreset = (key, importedData) => {
             if (!importedData) return;
@@ -12989,7 +13001,30 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
   </script>
 
   <script>
-    // ===== SillyTavern 插件通信桥接（直接填入正文编辑框并切换模板） =====
+    // ===== 安全导入与云端恢复补丁（防止大图撑爆 localStorage 导致导入/恢复失败） =====
+    window.safeWriteRestoredState = async function(rawState) {
+      if (!rawState || typeof rawState !== 'object') return;
+      const cleanState = { ...rawState };
+      const heavyImages = {
+        postImages: cleanState.postImages || [],
+        postImageUrl: cleanState.postImageUrl || '',
+        avatarUrl: cleanState.avatarUrl || '',
+        floatImgUrl: cleanState.floatImgUrl || '',
+        quoteAvatarUrl: cleanState.quoteAvatarUrl || '',
+        thQuoteAvatarUrl: cleanState.thQuoteAvatarUrl || '',
+        thThreadAvatar1: cleanState.thThreadAvatar1 || '',
+        thThreadAvatar2: cleanState.thThreadAvatar2 || '',
+        thThreadAvatar3: cleanState.thThreadAvatar3 || ''
+      };
+      ['postImages','postImageUrl','avatarUrl','floatImgUrl','quoteAvatarUrl','thQuoteAvatarUrl','thThreadAvatar1','thThreadAvatar2','thThreadAvatar3'].forEach(k => delete cleanState[k]);
+      Object.keys(cleanState).forEach(k => { if (k.endsWith('_buffer')) delete cleanState[k]; });
+      if (typeof paipaiDB !== 'undefined') {
+        await paipaiDB.setItem('snapshot_heavy_images', heavyImages);
+      }
+      localStorage.setItem('snapshot_state_v9', JSON.stringify(cleanState));
+    };
+
+    // ===== SillyTavern 插件通信桥接（直接填入正文编辑框） =====
     function applySillyTavernPayload(data) {
       if (!data) return;
       if (typeof data.text === 'string') {
@@ -12997,25 +13032,19 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         if (te) te.value = data.text;
         if (typeof state !== 'undefined') state.content = data.text;
       }
-
       if (data.authorName && typeof data.authorName === 'string') {
         const mn = document.getElementById('metaName');
         if (mn) mn.value = data.authorName;
         if (typeof state !== 'undefined') state.name = data.authorName;
       }
-
       if (data.tmpl) {
         const btn = document.querySelector(`.tmpl-btn[data-tmpl="${data.tmpl}"]`);
-        if (btn) {
-          btn.click();
-        } else if (typeof state !== 'undefined') {
-          state.tmpl = data.tmpl;
-        }
+        if (btn) btn.click();
+        else if (typeof state !== 'undefined') state.tmpl = data.tmpl;
       }
-
       if (typeof saveState === 'function') saveState();
       if (typeof updateRender === 'function') updateRender();
-      if (typeof showToast === 'function') showToast('已填入所选句子并切换模板');
+      if (typeof showToast === 'function') showToast('已填入排排狗正文框');
     }
 
     window.addEventListener('message', (event) => {
@@ -13035,7 +13064,7 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
             applySillyTavernPayload(JSON.parse(raw));
           }
         } catch (e) {}
-      }, 200);
+      }, 250);
     });
   </script>
 </body>
