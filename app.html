@@ -6269,13 +6269,13 @@ thQuoteOn: false, thQuoteName: '排排狗', thQuoteTime: '2h', thQuoteContent: '
         }
       });
       try { localStorage.setItem('snapshot_state_v9', JSON.stringify(lsState)); } catch (e) {}
-      if (window.parent && window.parent !== window) {
+      if (window.__paipaiUserEdited && window.parent && window.parent !== window) {
         clearTimeout(window.__paipaiParentSyncTimer);
         window.__paipaiParentSyncTimer = setTimeout(() => {
           try {
             window.parent.postMessage({ type: 'PAIPAIGOU_SAVE_STATE', state: lsState }, window.location.origin);
           } catch (e) {}
-        }, 350);
+        }, 250);
       }
 
       if (typeof window.triggerAutoSnapshot === 'function') window.triggerAutoSnapshot();
@@ -6456,6 +6456,26 @@ if(gid('thPlusCheck')) gid('thPlusCheck').checked = state.thPlusIcon || false;
       if(gid('thQuoteNameInput')) gid('thQuoteNameInput').value = state.thQuoteName || '';
       if(gid('thQuoteTimeInput')) gid('thQuoteTimeInput').value = state.thQuoteTime || '';
       if(gid('thQuoteContentInput')) gid('thQuoteContentInput').value = state.thQuoteContent || '';
+
+      // 恢复当前选中的模板按钮高亮、名称显示与自定义模板面板
+      if (state.tmpl) {
+        let activeLabel = '';
+        qsa('.tmpl-btn').forEach(b => {
+          const isMatch = b.dataset.tmpl === state.tmpl;
+          b.className = isMatch
+            ? 'tmpl-btn py-1.5 px-1 rounded-lg border border-[#c5b9bc] bg-[#f4eff0] text-[#8b7e81] font-bold text-[9.5px] flex flex-col items-center justify-center gap-1 transition-colors active-tmpl'
+            : 'tmpl-btn py-1.5 px-1 rounded-lg border border-transparent bg-slate-200/50 hover:bg-slate-300/50 text-slate-500 font-bold text-[9.5px] flex flex-col items-center justify-center gap-1 transition-colors';
+          if (isMatch) activeLabel = b.innerText.trim();
+        });
+        if (activeLabel && gid('currentTmplLabel')) {
+          gid('currentTmplLabel').textContent = `当前: ${activeLabel}`;
+        }
+        const cBox = gid('customTmplBox');
+        if (cBox) cBox.classList.toggle('hidden', state.tmpl !== 'custom');
+        if (gid('customTmplTextarea') && typeof state.customTmpl === 'string') {
+          gid('customTmplTextarea').value = state.customTmpl;
+        }
+      }
       if(gid('thPollVoteCountInput')) gid('thPollVoteCountInput').value = state.thPollVoteCount || '';
       if(gid('thPollTimeLeftInput')) gid('thPollTimeLeftInput').value = state.thPollTimeLeft || '';
       if(gid('thPollEndedCheck')) gid('thPollEndedCheck').checked = state.thPollEnded || false;
@@ -13832,27 +13852,48 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
 
 
   <script>
-    window.addEventListener('message', (event) => {
-      if (event.origin !== window.location.origin) return;
-      const d = event.data;
-      if (!d || d.type !== 'PAIPAIGOU_RESTORE_STATE' || !d.state || typeof d.state !== 'object') return;
-      if (typeof state === 'undefined') return;
-      let localTs = 0;
-      try {
-        const cur = JSON.parse(localStorage.getItem('snapshot_state_v9') || '{}');
-        localTs = Number(cur._savedAt || 0);
-      } catch (e) {}
-      const srvTs = Number(d.state._savedAt || 0);
-      if (!localStorage.getItem('snapshot_state_v9') || srvTs > localTs) {
-        Object.assign(state, d.state);
-        try { localStorage.setItem('snapshot_state_v9', JSON.stringify(d.state)); } catch (e) {}
-        if (typeof paipaiDB !== 'undefined' && paipaiDB.setItem) {
-          try { paipaiDB.setItem('snapshot_state_v9', d.state); } catch (e) {}
+    (function setupServerStateSync() {
+      const markEdited = () => { window.__paipaiUserEdited = true; };
+      ['input', 'change'].forEach(evt => document.addEventListener(evt, markEdited, true));
+      document.addEventListener('click', (e) => {
+        if (e.target.closest('.tmpl-btn, .mockup-btn, .lang-btn, #themeToggleBtn, #paipaigou-send-editor-btn')) {
+          markEdited();
         }
-        if (typeof loadState === 'function') loadState();
-        if (typeof updateRender === 'function') updateRender();
+      }, true);
+
+      window.addEventListener('message', (event) => {
+        if (event.origin !== window.location.origin) return;
+        const d = event.data;
+        if (!d || d.type !== 'PAIPAIGOU_RESTORE_STATE' || !d.state || typeof d.state !== 'object') return;
+        if (typeof state === 'undefined') return;
+        let localTs = 0;
+        let hasLocal = false;
+        try {
+          const raw = localStorage.getItem('snapshot_state_v9');
+          if (raw) {
+            hasLocal = true;
+            const cur = JSON.parse(raw);
+            localTs = Number(cur._savedAt || 0);
+          }
+        } catch (e) {}
+        const srvTs = Number(d.state._savedAt || 0);
+        if (!hasLocal || srvTs > localTs || (!window.__paipaiUserEdited && localTs === 0)) {
+          Object.assign(state, d.state);
+          try { localStorage.setItem('snapshot_state_v9', JSON.stringify(d.state)); } catch (e) {}
+          if (typeof paipaiDB !== 'undefined' && paipaiDB.setItem) {
+            try { paipaiDB.setItem('snapshot_state_v9', d.state); } catch (e) {}
+          }
+          if (typeof loadState === 'function') loadState();
+          if (typeof updateRender === 'function') updateRender();
+        }
+      });
+
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage({ type: 'PAIPAIGOU_REQUEST_STATE' }, window.location.origin);
+        } catch (e) {}
       }
-    });
+    })();
   </script>
 
 </body>

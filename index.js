@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '2.1.2';
+const APP_VERSION = '2.1.3';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -802,6 +802,14 @@ window.addEventListener('message', (event) => {
     } else if (d.type === 'PAIPAIGOU_FULLSCREEN') {
         ensureModal();
         modalEl.classList.toggle('paipaigou-true-fs', !!d.active);
+    } else if (d.type === 'PAIPAIGOU_REQUEST_STATE') {
+        try {
+            const ctx = SillyTavern.getContext();
+            const savedAppState = ctx?.extensionSettings?.[MODULE_NAME]?.appState;
+            if (savedAppState && typeof savedAppState === 'object' && iframeEl?.contentWindow) {
+                iframeEl.contentWindow.postMessage({ type: 'PAIPAIGOU_RESTORE_STATE', state: savedAppState }, window.location.origin);
+            }
+        } catch (e) {}
     } else if (d.type === 'PAIPAIGOU_SAVE_STATE' && d.state && typeof d.state === 'object') {
         try {
             const ctx = SillyTavern.getContext();
