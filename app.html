@@ -1172,8 +1172,8 @@ textarea {
               <div>
                 <label class="block text-xs text-slate-500 mb-1">自定义日期文本</label>
                 <div class="flex items-center gap-1.5">
-                  <input type="text" id="customDateInput" class="w-full bg-slate-50 border border-transparent rounded-xl p-2.5 text-[13px] text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#c5b9bc]/40 transition-all shadow-inner" />
-                  <button id="setRealTimeBtn" class="shrink-0 px-2.5 py-2.5 bg-[#f4eff0] hover:bg-[#d8cdd0] text-[#8b7e81] rounded-xl text-[12px] font-bold transition whitespace-nowrap active:scale-95 shadow-sm">实时</button>
+                  <input type="text" id="customDateInput" class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#c5b9bc]/40 transition-all" />
+                  <button id="setRealTimeBtn" class="shrink-0 px-2.5 py-2 bg-[#f4eff0] hover:bg-[#d8cdd0] text-[#8b7e81] rounded-lg text-xs font-bold transition whitespace-nowrap active:scale-95">实时</button>
                 </div>
               </div>
               <div>
@@ -2407,7 +2407,7 @@ bc('bookChapterItalicCheck', 'bookChapterItalic');
                      bi('bookPageSizeInp', 'bookPageSize');
 
                      // 自定义特效 CSS 配方库逻辑
-                     let effectCssPresets = JSON.parse(localStorage.getItem('snapshot_effect_css_presets') || '{}');
+                     let effectCssPresets = JSON.parse(localStorage.getItem('snapshot_effect_css_presets') || '{}'); window.__paipaiCssPresets = effectCssPresets;
                      const rEffectCssPresets = () => {
                          const sel = document.getElementById('bookTitleEffectPresetSel');
                          if (!sel) return;
@@ -2510,7 +2510,7 @@ document.getElementById('isImgAdjustCheck')?.addEventListener('change', e => {
     updateRender();
 });
 
-                     let bPresets = JSON.parse(localStorage.getItem('snapshot_book_presets') || '{}');
+                     let bPresets = JSON.parse(localStorage.getItem('snapshot_book_presets') || '{}'); window.__paipaiBookPresets = bPresets;
                      const rBookPresets = () => {
                          const sel = document.getElementById('bookPresetSelect');
                          if (!sel) return;
@@ -2715,7 +2715,7 @@ if(gid('bookTitleEffectOpacity')) gid('bookTitleEffectOpacity').value = 10;
                      });
 
                      // ===== 新增：AO3 配方库逻辑 =====
-                     let ao3Presets = JSON.parse(localStorage.getItem('snapshot_ao3_presets') || '{}');
+                     let ao3Presets = JSON.parse(localStorage.getItem('snapshot_ao3_presets') || '{}'); window.__paipaiAo3Presets = ao3Presets;
                      const rAo3Presets = () => {
                          const sel = document.getElementById('ao3PresetSelect');
                          if (!sel) return;
@@ -10483,11 +10483,17 @@ const thQModal = gid('thQuoteModal');
  
       setTimeout(async () => {
         const isMobileExport = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        const override = window.__paipaiExportOverride || null;
+        window.__paipaiExportOverride = null;
         const userClarity = (typeof state !== 'undefined' && state.exportPixelRatio) ? state.exportPixelRatio : (localStorage.getItem('paipaigou_export_clarity') || 'auto');
         let safeRatio = isMobileExport ? ((card.scrollHeight || 0) > 3200 ? 1.5 : 2) : 3;
         if (userClarity !== 'auto' && !isNaN(parseFloat(userClarity))) {
           safeRatio = parseFloat(userClarity);
         }
+        if (override && override.ratio && !isNaN(parseFloat(override.ratio))) {
+          safeRatio = parseFloat(override.ratio);
+        }
+        const exportFmt = (override && override.format) ? override.format : (isMobileExport ? 'jpeg' : 'png');
 
         // 确保当前预览中的所有字体已加载完成，再进行截图
         try {
@@ -10505,18 +10511,23 @@ const thQModal = gid('thQuoteModal');
         };
         const exportOptions = { 
             pixelRatio: safeRatio, 
-            backgroundColor: 'rgba(0, 0, 0, 0)', 
-            style: { margin: '0', background: 'transparent' },
+            quality: 0.95,
+            backgroundColor: exportFmt === 'jpeg' ? '#ffffff' : 'rgba(0, 0, 0, 0)', 
+            style: { margin: '0', background: exportFmt === 'jpeg' ? '#ffffff' : 'transparent' },
             skipFonts: false,
             filter: baseFilter
         };
 
+        const captureOnce = (opts) => exportFmt === 'jpeg'
+          ? htmlToImage.toJpeg(card, opts)
+          : htmlToImage.toPng(card, opts);
+
         const runExport = async () => {
           try {
             if (!isMobileExport) {
-              await htmlToImage.toPng(card, exportOptions);
+              await captureOnce(exportOptions);
             }
-            return await htmlToImage.toPng(card, exportOptions);
+            return await captureOnce(exportOptions);
           } catch (fontOrMemErr) {
             console.warn('完整字体高倍导出异常，尝试兼容模式重绘:', fontOrMemErr);
             const fallbackOpts = {
@@ -10524,10 +10535,11 @@ const thQModal = gid('thQuoteModal');
               pixelRatio: Math.min(safeRatio, 2),
               skipFonts: true
             };
-            return await htmlToImage.toPng(card, fallbackOpts);
+            return await captureOnce(fallbackOpts);
           }
         };
 
+        window.__lastExportMeta = { ratio: safeRatio, format: exportFmt };
         runExport()
           .then(dataUrl => {
             // 🌟 截图成功后，立刻解除锁定并恢复
@@ -10558,7 +10570,9 @@ const thQModal = gid('thQuoteModal');
             const file = new File([blob], fileName, { type: 'image/png' });
  
             if (window.parent && window.parent !== window) {
-               window.parent.postMessage({ type: 'PAIPAIGOU_EXPORT_IMAGE', dataUrl, fileName }, window.location.origin);
+               const meta = window.__lastExportMeta || { ratio: 2, format: 'jpeg' };
+               const finalFileName = meta.format === 'jpeg' ? fileName.replace(/\.png$/i, '.jpg') : fileName;
+               window.parent.postMessage({ type: 'PAIPAIGOU_EXPORT_IMAGE', dataUrl, fileName: finalFileName, ratio: meta.ratio, format: meta.format }, window.location.origin);
                btn.innerHTML = orig; btn.disabled = false;
                showToast('已生成图片，长按即可存相册');
             } else if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -13145,26 +13159,39 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
       }
       try {
         const str = JSON.stringify(obj);
-        // 超大自定义模板包只存 IndexedDB，避免挤爆同源 localStorage 导致实体书/AO3等小配置写不进去
-        if (!savedInDB || str.length < 350000) {
+        if (savedInDB && str.length >= 200000) {
+          // 主动清除 localStorage 里的旧超大包，彻底腾出空间给实体书/AO3/基础/字体等配方
+          try { localStorage.removeItem(key); } catch (e) {}
+        } else {
           localStorage.setItem(key, str);
         }
-      } catch (e) { console.warn('localStorage quota fallback to paipaiDB:', key); }
+      } catch (e) {
+        // 如果写入小配方时仍报配额不足，清掉可能残留的超大模板包后重试一次
+        try {
+          localStorage.removeItem('snapshot_custom_presets');
+          localStorage.setItem(key, JSON.stringify(obj));
+        } catch (e2) {
+          console.warn('localStorage quota fallback to paipaiDB:', key);
+        }
+      }
     };
 
     window.addEventListener('load', () => {
       setTimeout(async () => {
         if (typeof paipaiDB === 'undefined' || !paipaiDB.getItem) return;
         try {
-          const hydrateSimpleSelect = async (dbKey, selectId, placeholder) => {
+          const hydrateSimpleSelect = async (dbKey, selectId, placeholder, targetObj) => {
             const dbVal = await paipaiDB.getItem(dbKey);
             if (!dbVal || typeof dbVal !== 'object' || Object.keys(dbVal).length === 0) return;
             try {
               const cur = JSON.parse(localStorage.getItem(dbKey) || '{}');
               const merged = { ...dbVal, ...cur };
-              if (JSON.stringify(merged).length < 350000) {
-                localStorage.setItem(dbKey, JSON.stringify(merged));
-              }
+              if (targetObj && typeof targetObj === 'object') Object.assign(targetObj, merged);
+              try {
+                if (JSON.stringify(merged).length < 200000) {
+                  localStorage.setItem(dbKey, JSON.stringify(merged));
+                }
+              } catch (e) {}
               const sel = document.getElementById(selectId);
               if (sel) {
                 const prev = sel.value;
@@ -13192,16 +13219,16 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
             }
           }
 
-          await hydrateSimpleSelect('snapshot_book_presets', 'bookPresetSelect', '- 实体书排版配方库 -');
-          await hydrateSimpleSelect('snapshot_ao3_presets', 'ao3PresetSelect', '- AO3 数据配方库 -');
-          await hydrateSimpleSelect('snapshot_basic_presets', 'basicPresetSelect', '- 基础排版配方库 -');
-          await hydrateSimpleSelect('snapshot_effect_css_presets', 'effectCssPresetSelect', '- 特效CSS配方库 -');
-          await hydrateSimpleSelect('snapshot_text_presets', 'textPresetSelect', '- 正文样式配方库 -');
-          await hydrateSimpleSelect('snapshot_censor_presets', 'censorPresetSelect', '- 屏蔽词配方库 -');
-          await hydrateSimpleSelect('snapshot_font_presets', 'fontPresetSelect', '- 字体配方库 -');
-          await hydrateSimpleSelect('snapshot_color_presets', 'colorPresetSelect', '- 配色配方库 -');
-          await hydrateSimpleSelect('snapshot_trans_presets', 'transPresetSelect', '- 翻译样式配方库 -');
-          await hydrateSimpleSelect('snapshot_mockup_presets', 'mockupPresetSelect', '- 套壳配方库 -');
+          await hydrateSimpleSelect('snapshot_book_presets', 'bookPresetSelect', '- 实体书排版配方库 -', window.__paipaiBookPresets);
+          await hydrateSimpleSelect('snapshot_ao3_presets', 'ao3PresetSelect', '- AO3 数据配方库 -', window.__paipaiAo3Presets);
+          await hydrateSimpleSelect('snapshot_basic_presets', 'basicPresetSelect', '- 基础排版配方库 -', typeof basicPresets !== 'undefined' ? basicPresets : null);
+          await hydrateSimpleSelect('snapshot_effect_css_presets', 'effectCssPresetSelect', '- 特效CSS配方库 -', window.__paipaiCssPresets);
+          await hydrateSimpleSelect('snapshot_text_presets', 'textPresetSelect', '- 正文样式配方库 -', typeof textPresets !== 'undefined' ? textPresets : null);
+          await hydrateSimpleSelect('snapshot_censor_presets', 'censorPresetSelect', '- 屏蔽词配方库 -', typeof censorPresets !== 'undefined' ? censorPresets : null);
+          await hydrateSimpleSelect('snapshot_font_presets', 'fontPresetSelect', '-- 选择字体配方 --', typeof fontPresets !== 'undefined' ? fontPresets : null);
+          await hydrateSimpleSelect('snapshot_color_presets', 'colorPresetSelect', '- 配色配方库 -', typeof colorPresets !== 'undefined' ? colorPresets : null);
+          await hydrateSimpleSelect('snapshot_trans_presets', 'transPresetSelectInner', '-- 选择或自定义 --', typeof transPresets !== 'undefined' ? transPresets : null);
+          await hydrateSimpleSelect('snapshot_mockup_presets', 'mockupPresetSelect', '- 套壳配方库 -', typeof mockupPresets !== 'undefined' ? mockupPresets : null);
 
           const dbState = await paipaiDB.getItem('snapshot_state_v9');
           if (dbState && typeof dbState === 'object' && typeof state !== 'undefined' && !localStorage.getItem('snapshot_state_v9')) {
@@ -13271,6 +13298,18 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         if (typeof showToast === 'function') showToast('已更新导出清晰度');
       });
     })();
+  </script>
+
+
+  <script>
+    window.addEventListener('message', (event) => {
+      if (event.origin !== window.location.origin) return;
+      const d = event.data;
+      if (!d || d.type !== 'PAIPAIGOU_REEXPORT') return;
+      window.__paipaiExportOverride = { ratio: d.ratio, format: d.format };
+      const btn = document.getElementById('exportBtn');
+      if (btn) btn.click();
+    });
   </script>
 
 </body>

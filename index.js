@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '1.8.1';
+const APP_VERSION = '1.9.0';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -98,16 +98,43 @@ function dataUrlToFile(dataUrl, fileName) {
 }
 
 let lastExportBlobUrl = '';
+let currentExportRatio = '2';
+let currentExportFormat = 'jpeg';
 
 function dataUrlToBlob(dataUrl) {
     const parts = dataUrl.split(',');
     const mimeMatch = parts[0].match(/:(.*?);/);
-    const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+    const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
     const bstr = atob(parts[1] || '');
     let n = bstr.length;
     const u8arr = new Uint8Array(n);
     while (n--) u8arr[n] = bstr.charCodeAt(n);
     return new Blob([u8arr], { type: mime });
+}
+
+function requestReexportFromApp(ratio, format) {
+    currentExportRatio = String(ratio || currentExportRatio);
+    currentExportFormat = format || currentExportFormat;
+    updateImgControlChips();
+    const imgEl = imgModalEl?.querySelector('#paipaigou-img-preview');
+    if (imgEl) imgEl.style.opacity = '0.45';
+    if (iframeEl && iframeEl.contentWindow) {
+        iframeEl.contentWindow.postMessage({
+            type: 'PAIPAIGOU_REEXPORT',
+            ratio: parseFloat(currentExportRatio),
+            format: currentExportFormat
+        }, window.location.origin);
+    }
+}
+
+function updateImgControlChips() {
+    if (!imgModalEl) return;
+    imgModalEl.querySelectorAll('.paipaigou-ratio-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.ratio === String(currentExportRatio));
+    });
+    imgModalEl.querySelectorAll('.paipaigou-fmt-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.fmt === currentExportFormat);
+    });
 }
 
 function ensureImageSaveModal() {
@@ -123,12 +150,24 @@ function ensureImageSaveModal() {
                 <button type="button" id="paipaigou-img-close">关闭</button>
             </div>
             <div class="paipaigou-img-body">
-                <div class="paipaigou-img-tip">点击下方「存到相册」或长按图片存储到照片</div>
+                <div id="paipaigou-img-controls">
+                    <div class="paipaigou-img-group">
+                        <span class="paipaigou-img-label">清晰度</span>
+                        <button type="button" class="paipaigou-img-chip paipaigou-ratio-chip" data-ratio="1.5">1.5x</button>
+                        <button type="button" class="paipaigou-img-chip paipaigou-ratio-chip active" data-ratio="2">2x</button>
+                        <button type="button" class="paipaigou-img-chip paipaigou-ratio-chip" data-ratio="3">3x</button>
+                    </div>
+                    <div class="paipaigou-img-group">
+                        <span class="paipaigou-img-label">格式</span>
+                        <button type="button" class="paipaigou-img-chip paipaigou-fmt-chip active" data-fmt="jpeg">JPG</button>
+                        <button type="button" class="paipaigou-img-chip paipaigou-fmt-chip" data-fmt="png">PNG</button>
+                    </div>
+                </div>
                 <img id="paipaigou-img-preview" src="" alt="排排狗出图" />
             </div>
             <div class="paipaigou-img-foot" style="flex-wrap:wrap;gap:6px;">
                 <button type="button" id="paipaigou-img-share">存到相册</button>
-                <a id="paipaigou-img-open" href="#" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:600;text-decoration:none;">新窗口打开</a>
+                <button type="button" id="paipaigou-img-open">单独打开图片</button>
                 <button type="button" id="paipaigou-img-download">下载文件</button>
             </div>
         </div>
@@ -143,6 +182,13 @@ function ensureImageSaveModal() {
         });
     }
 
+    imgModalEl.querySelectorAll('.paipaigou-ratio-chip').forEach(btn => {
+        btn.addEventListener('click', () => requestReexportFromApp(btn.dataset.ratio, currentExportFormat));
+    });
+    imgModalEl.querySelectorAll('.paipaigou-fmt-chip').forEach(btn => {
+        btn.addEventListener('click', () => requestReexportFromApp(currentExportRatio, btn.dataset.fmt));
+    });
+
     imgModalEl.querySelector('#paipaigou-img-close').addEventListener('click', () => {
         imgModalEl.classList.add('paipaigou-hidden');
     });
@@ -154,45 +200,58 @@ function ensureImageSaveModal() {
         const file = lastExportImage.file;
         if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
             navigator.share({ files: [file] }).catch(() => {});
+        } else {
+            if (typeof toastr !== 'undefined') toastr.info('请点「单独打开图片」或直接长按上方图片存储到照片');
+        }
+    });
+
+    imgModalEl.querySelector('#paipaigou-img-open').addEventListener('click', () => {
+        const imgSrc = lastExportBlobUrl || lastExportImage.dataUrl;
+        if (!imgSrc) return;
+        const win = window.open('', '_blank');
+        if (win) {
+            win.document.open();
+            win.document.write(`<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>长按图片存相册</title><style>body{margin:0;background:#111;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:12px;box-sizing:border-box;}img{max-width:100%;height:auto;border-radius:8px;-webkit-touch-callout:default !important;}</style></head><body><img src="${imgSrc}" alt="排排狗出图" /></body></html>`);
+            win.document.close();
+        } else {
+            window.location.href = imgSrc;
         }
     });
 
     imgModalEl.querySelector('#paipaigou-img-download').addEventListener('click', () => {
         if (!lastExportBlobUrl && !lastExportImage.dataUrl) return;
-        triggerParentDownload(lastExportBlobUrl || lastExportImage.dataUrl, lastExportImage.fileName || 'paipaigou.png');
+        triggerParentDownload(lastExportBlobUrl || lastExportImage.dataUrl, lastExportImage.fileName || 'paipaigou.jpg');
     });
 
     return imgModalEl;
 }
 
-function showImageSaveModal(dataUrl, fileName) {
+function showImageSaveModal(dataUrl, fileName, ratio, format) {
     ensureImageSaveModal();
+    if (ratio) currentExportRatio = String(ratio);
+    if (format) currentExportFormat = format;
+    updateImgControlChips();
+
     if (lastExportBlobUrl) {
         try { URL.revokeObjectURL(lastExportBlobUrl); } catch (e) {}
         lastExportBlobUrl = '';
     }
-    const fname = fileName || 'paipaigou.png';
+    const fname = fileName || (currentExportFormat === 'png' ? 'paipaigou.png' : 'paipaigou.jpg');
     let fileObj = null;
     try {
         const blob = dataUrlToBlob(dataUrl);
         lastExportBlobUrl = URL.createObjectURL(blob);
-        fileObj = new File([blob], fname, { type: blob.type || 'image/png' });
+        fileObj = new File([blob], fname, { type: blob.type || 'image/jpeg' });
     } catch (e) {
         lastExportBlobUrl = dataUrl;
     }
     lastExportImage = { dataUrl, fileName: fname, file: fileObj };
-    imgModalEl.querySelector('#paipaigou-img-preview').src = dataUrl || lastExportBlobUrl;
-    const openLink = imgModalEl.querySelector('#paipaigou-img-open');
-    if (openLink) openLink.href = lastExportBlobUrl || dataUrl || '#';
+    const imgEl = imgModalEl.querySelector('#paipaigou-img-preview');
+    imgEl.style.opacity = '1';
+    imgEl.src = lastExportBlobUrl || dataUrl;
     const shareBtn = imgModalEl.querySelector('#paipaigou-img-share');
-    const tipEl = imgModalEl.querySelector('.paipaigou-img-tip');
     const canShareFile = !!(fileObj && navigator.canShare && navigator.canShare({ files: [fileObj] }));
     if (shareBtn) shareBtn.style.display = canShareFile ? '' : 'none';
-    if (tipEl) {
-        tipEl.textContent = canShareFile
-            ? '长按上方图片可存储到照片；或点「存到相册」在菜单下滑选「存储图像」'
-            : '请直接长按上方图片 → 存储到“照片”（当前非 HTTPS 连接，系统限制无法一键调起相册菜单）';
-    }
     imgModalEl.classList.remove('paipaigou-hidden');
 }
 
@@ -637,7 +696,7 @@ window.addEventListener('message', (event) => {
     const d = event.data;
     if (!d) return;
     if (d.type === 'PAIPAIGOU_EXPORT_IMAGE' && d.dataUrl) {
-        showImageSaveModal(d.dataUrl, d.fileName);
+        showImageSaveModal(d.dataUrl, d.fileName, d.ratio, d.format);
     } else if (d.type === 'PAIPAIGOU_DOWNLOAD_FILE' && d.dataUrl) {
         triggerParentDownload(d.dataUrl, d.fileName || 'export.txt');
     }

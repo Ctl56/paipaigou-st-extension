@@ -16,8 +16,7 @@
     position: fixed;
     inset: 0;
     z-index: 99995;
-    background: rgba(0, 0, 0, 0.72);
-    backdrop-filter: blur(4px);
+    background: rgba(0, 0, 0, 0.82);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -340,4 +339,44 @@
     background: #d8cdd0 !important;
     border-color: #c5b9bc !important;
     color: #334155 !important;
+}
+
+#paipaigou-img-controls {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 0 8px;
+}
+
+.paipaigou-img-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.paipaigou-img-label {
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 600;
+    margin-right: 2px;
+}
+
+.paipaigou-img-chip {
+    border: 1px solid #cbd5e1 !important;
+    background: #f8fafc !important;
+    color: #475569 !important;
+    border-radius: 6px !important;
+    padding: 3px 8px !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    cursor: pointer;
+}
+
+.paipaigou-img-chip.active {
+    background: #8b7e81 !important;
+    border-color: #8b7e81 !important;
+    color: #ffffff !important;
 }
