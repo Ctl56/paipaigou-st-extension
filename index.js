@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '2.0.9';
+const APP_VERSION = '2.1.0';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -478,12 +478,9 @@ function bindChatSelectionAndDoubleTap() {
     chatEl.dataset.paipaiBound = '1';
 
     let selTimer = null;
-    let suppressSelectionUntil = 0;
     const checkSelection = () => {
-        if (Date.now() < suppressSelectionUntil) return;
         clearTimeout(selTimer);
         selTimer = setTimeout(() => {
-            if (Date.now() < suppressSelectionUntil) return;
             const sel = window.getSelection();
             if (!sel || sel.isCollapsed) return;
             const text = sel.toString().trim();
@@ -494,7 +491,6 @@ function bindChatSelectionAndDoubleTap() {
         }, 120);
     };
 
-    // 长按/划选文字始终保留触发
     document.addEventListener('selectionchange', () => {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
@@ -509,38 +505,16 @@ function bindChatSelectionAndDoubleTap() {
         const blockEl = targetEl.closest('.mes_text p, .mes_text li, .mes_text blockquote');
         const text = (blockEl ? blockEl.innerText : mesTextEl.innerText || '').trim();
         if (!text) return;
+        try { window.getSelection()?.removeAllRanges(); } catch (e) {}
         showFloatBar(text, getMessageAuthorFromNode(targetEl));
     };
 
-    const selectParagraphInDom = (targetEl) => {
-        const mesTextEl = targetEl.closest('.mes_text');
-        if (!mesTextEl) return '';
-        const blockEl = targetEl.closest('.mes_text p, .mes_text li, .mes_text blockquote') || mesTextEl;
-        const barVisible = !!(floatBarEl && !floatBarEl.classList.contains('paipaigou-hidden'));
-        if (!barVisible) {
-            suppressSelectionUntil = Date.now() + 500;
-        }
-        try {
-            const range = document.createRange();
-            range.selectNodeContents(blockEl);
-            const sel = window.getSelection();
-            sel.removeAllRanges();
-            sel.addRange(range);
-        } catch (e) {}
-        const txt = (blockEl.innerText || '').trim();
-        if (barVisible && txt) {
-            showFloatBar(txt, getMessageAuthorFromNode(targetEl));
-        }
-        return txt;
-    };
+    const isBarOpen = () => !!(floatBarEl && !floatBarEl.classList.contains('paipaigou-hidden'));
 
     chatEl.addEventListener('dblclick', (e) => {
         if (!e.target.closest('.mes_text')) return;
-        if (getTriggerMode() === 'double_tap') {
+        if (getTriggerMode() === 'double_tap' || isBarOpen()) {
             triggerParagraph(e.target);
-        } else {
-            // 即使切换了其他召唤方式，双击依然可以直接选中整段
-            selectParagraphInDom(e.target);
         }
     });
 
@@ -562,24 +536,17 @@ function bindChatSelectionAndDoubleTap() {
         lastTap = now;
         lastTarget = e.target;
 
-        if (mode === 'triple_tap') {
-            if (tapCount === 2) {
-                selectParagraphInDom(e.target);
-            } else if (tapCount >= 3) {
+        if (mode === 'triple_tap' && !isBarOpen()) {
+            if (tapCount >= 3) {
                 e.preventDefault();
                 triggerParagraph(e.target);
                 tapCount = 0;
                 lastTap = 0;
                 lastTarget = null;
             }
-        } else if (tapCount >= 2) {
-            if (mode === 'double_tap') {
-                e.preventDefault();
-                triggerParagraph(e.target);
-            } else {
-                // 长按/仅划选模式下，双击整段依然直接选中该段文字
-                selectParagraphInDom(e.target);
-            }
+        } else if ((mode === 'double_tap' || isBarOpen()) && tapCount >= 2) {
+            e.preventDefault();
+            triggerParagraph(e.target);
             tapCount = 0;
             lastTap = 0;
             lastTarget = null;
@@ -741,18 +708,18 @@ function mountSettingsPanel() {
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
-            <div style="display: flex; flex-direction: column; gap: 8px; padding: 6px 0;">
+            <div style="display: flex; flex-direction: column; gap: 10px; padding: 10px 12px;">
                 <button type="button" id="paipaigou-open-btn" class="menu_button">打开排排狗工作台</button>
-                <div style="display: flex; flex-direction: column; gap: 4px;">
-                    <label for="paipaigou-trigger-mode" style="font-size: 12px; opacity: 0.85;">快捷召唤方式（长按划选文字始终有效）</label>
-                    <select id="paipaigou-trigger-mode" class="text_pole">
-                        <option value="double_tap">双击消息段落（默认）</option>
-                        <option value="triple_tap">三击消息段落</option>
-                        <option value="long_press">长按整段消息</option>
-                        <option value="selection_only">仅划选文字触发</option>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                    <label for="paipaigou-trigger-mode" style="font-size: 13px; white-space: nowrap; flex-shrink: 0;">快捷召唤</label>
+                    <select id="paipaigou-trigger-mode" class="text_pole" style="flex: 1; min-width: 0; margin: 0;">
+                        <option value="double_tap">双击段落</option>
+                        <option value="triple_tap">三击段落</option>
+                        <option value="long_press">长按整段</option>
+                        <option value="selection_only">仅划选文字</option>
                     </select>
                 </div>
-                <div style="display: flex; gap: 6px; align-items: center;">
+                <div style="display: flex; gap: 8px; align-items: center;">
                     <button type="button" id="paipaigou-check-update-btn" class="menu_button" style="flex:1;">检查更新</button>
                     <button type="button" id="paipaigou-do-update-btn" class="menu_button" style="flex:1; display:none;">立即更新</button>
                 </div>
