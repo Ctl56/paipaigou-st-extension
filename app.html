@@ -6275,7 +6275,7 @@ thQuoteOn: false, thQuoteName: '排排狗', thQuoteTime: '2h', thQuoteContent: '
           try {
             window.parent.postMessage({ type: 'PAIPAIGOU_SAVE_STATE', state: lsState }, window.location.origin);
           } catch (e) {}
-        }, 250);
+        }, 80);
       }
 
       if (typeof window.triggerAutoSnapshot === 'function') window.triggerAutoSnapshot();
@@ -13888,11 +13888,22 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         }
       });
 
-      if (window.parent && window.parent !== window) {
-        try {
-          window.parent.postMessage({ type: 'PAIPAIGOU_REQUEST_STATE' }, window.location.origin);
-        } catch (e) {}
-      }
+      const requestHostState = () => {
+        if (window.parent && window.parent !== window) {
+          try { window.parent.postMessage({ type: 'PAIPAIGOU_REQUEST_STATE' }, window.location.origin); } catch (e) {}
+        }
+      };
+      requestHostState();
+      window.addEventListener('load', () => setTimeout(requestHostState, 60));
+
+      const flushToHost = () => {
+        if (!window.__paipaiUserEdited) return;
+        if (typeof saveState === 'function') saveState();
+      };
+      window.addEventListener('pagehide', flushToHost);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushToHost();
+      });
     })();
   </script>
 

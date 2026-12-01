@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '2.1.3';
+const APP_VERSION = '2.1.4';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -8,6 +8,44 @@ const REMOTE_MANIFEST_URLS = [
     'https://raw.githubusercontent.com/Ctl56/paipaigou-st-extension/master/manifest.json'
 ];
 const PENDING_IMPORT_KEY = 'paipaigou_pending_import';
+
+const PARENT_STATE_BACKUP_KEY = 'paipaigou_parent_state_backup';
+
+function getBestSavedAppState() {
+    let srvState = null;
+    try {
+        const ctx = SillyTavern.getContext();
+        const s = ctx?.extensionSettings?.[MODULE_NAME]?.appState;
+        if (s && typeof s === 'object') srvState = s;
+    } catch (e) {}
+
+    let lsState = null;
+    try {
+        const raw = localStorage.getItem(PARENT_STATE_BACKUP_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') lsState = parsed;
+        }
+    } catch (e) {}
+
+    if (srvState && lsState) {
+        return Number(srvState._savedAt || 0) >= Number(lsState._savedAt || 0) ? srvState : lsState;
+    }
+    return srvState || lsState || null;
+}
+
+function persistAppStateToHost(st) {
+    if (!st || typeof st !== 'object') return;
+    try { localStorage.setItem(PARENT_STATE_BACKUP_KEY, JSON.stringify(st)); } catch (e) {}
+    try {
+        const ctx = SillyTavern.getContext();
+        if (ctx && ctx.extensionSettings) {
+            if (!ctx.extensionSettings[MODULE_NAME]) ctx.extensionSettings[MODULE_NAME] = {};
+            ctx.extensionSettings[MODULE_NAME].appState = st;
+            if (typeof ctx.saveSettingsDebounced === 'function') ctx.saveSettingsDebounced();
+        }
+    } catch (e) {}
+}
 
 let modalEl = null;
 let iframeEl = null;
@@ -41,13 +79,10 @@ function ensureModal() {
     iframeEl = modalEl.querySelector('#paipaigou-st-iframe');
     iframeEl.addEventListener('load', () => {
         iframeLoaded = true;
-        try {
-            const ctx = SillyTavern.getContext();
-            const savedAppState = ctx?.extensionSettings?.[MODULE_NAME]?.appState;
-            if (savedAppState && typeof savedAppState === 'object' && iframeEl.contentWindow) {
-                iframeEl.contentWindow.postMessage({ type: 'PAIPAIGOU_RESTORE_STATE', state: savedAppState }, window.location.origin);
-            }
-        } catch (e) {}
+        const savedAppState = getBestSavedAppState();
+        if (savedAppState && iframeEl.contentWindow) {
+            iframeEl.contentWindow.postMessage({ type: 'PAIPAIGOU_RESTORE_STATE', state: savedAppState }, window.location.origin);
+        }
     });
 
     modalEl.querySelector('#paipaigou-st-close').addEventListener('click', closeModal);
@@ -803,22 +838,12 @@ window.addEventListener('message', (event) => {
         ensureModal();
         modalEl.classList.toggle('paipaigou-true-fs', !!d.active);
     } else if (d.type === 'PAIPAIGOU_REQUEST_STATE') {
-        try {
-            const ctx = SillyTavern.getContext();
-            const savedAppState = ctx?.extensionSettings?.[MODULE_NAME]?.appState;
-            if (savedAppState && typeof savedAppState === 'object' && iframeEl?.contentWindow) {
-                iframeEl.contentWindow.postMessage({ type: 'PAIPAIGOU_RESTORE_STATE', state: savedAppState }, window.location.origin);
-            }
-        } catch (e) {}
+        const savedAppState = getBestSavedAppState();
+        if (savedAppState && iframeEl?.contentWindow) {
+            iframeEl.contentWindow.postMessage({ type: 'PAIPAIGOU_RESTORE_STATE', state: savedAppState }, window.location.origin);
+        }
     } else if (d.type === 'PAIPAIGOU_SAVE_STATE' && d.state && typeof d.state === 'object') {
-        try {
-            const ctx = SillyTavern.getContext();
-            if (ctx && ctx.extensionSettings) {
-                if (!ctx.extensionSettings[MODULE_NAME]) ctx.extensionSettings[MODULE_NAME] = {};
-                ctx.extensionSettings[MODULE_NAME].appState = d.state;
-                if (typeof ctx.saveSettingsDebounced === 'function') ctx.saveSettingsDebounced();
-            }
-        } catch (e) {}
+        persistAppStateToHost(d.state);
     }
 });
 
