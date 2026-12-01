@@ -1,9 +1,10 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.8.1';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
     'https://raw.githubusercontent.com/Ctl56/paipaigou-st-extension/main/manifest.json',
+    'https://cdn.jsdelivr.net/gh/Ctl56/paipaigou-st-extension@main/manifest.json',
     'https://raw.githubusercontent.com/Ctl56/paipaigou-st-extension/master/manifest.json'
 ];
 const PENDING_IMPORT_KEY = 'paipaigou_pending_import';
@@ -125,14 +126,22 @@ function ensureImageSaveModal() {
                 <div class="paipaigou-img-tip">点击下方「存到相册」或长按图片存储到照片</div>
                 <img id="paipaigou-img-preview" src="" alt="排排狗出图" />
             </div>
-            <div class="paipaigou-img-foot">
+            <div class="paipaigou-img-foot" style="flex-wrap:wrap;gap:6px;">
                 <button type="button" id="paipaigou-img-share">存到相册</button>
+                <a id="paipaigou-img-open" href="#" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:600;text-decoration:none;">新窗口打开</a>
                 <button type="button" id="paipaigou-img-download">下载文件</button>
             </div>
         </div>
     `;
 
     document.body.appendChild(imgModalEl);
+
+    const previewImg = imgModalEl.querySelector('#paipaigou-img-preview');
+    if (previewImg) {
+        ['touchstart', 'touchend', 'contextmenu'].forEach(evt => {
+            previewImg.addEventListener(evt, (e) => e.stopPropagation(), { passive: true });
+        });
+    }
 
     imgModalEl.querySelector('#paipaigou-img-close').addEventListener('click', () => {
         imgModalEl.classList.add('paipaigou-hidden');
@@ -173,6 +182,8 @@ function showImageSaveModal(dataUrl, fileName) {
     }
     lastExportImage = { dataUrl, fileName: fname, file: fileObj };
     imgModalEl.querySelector('#paipaigou-img-preview').src = dataUrl || lastExportBlobUrl;
+    const openLink = imgModalEl.querySelector('#paipaigou-img-open');
+    if (openLink) openLink.href = lastExportBlobUrl || dataUrl || '#';
     const shareBtn = imgModalEl.querySelector('#paipaigou-img-share');
     const tipEl = imgModalEl.querySelector('.paipaigou-img-tip');
     const canShareFile = !!(fileObj && navigator.canShare && navigator.canShare({ files: [fileObj] }));
@@ -456,40 +467,61 @@ function getFolderNameFromUrl() {
     return parts[parts.length - 1] || 'paipaigou-st-extension';
 }
 
-async function checkExtensionUpdate(statusEl, updateNowBtn) {
+async function fetchWithTimeout(url, ms = 6000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    try {
+        return await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function checkExtensionUpdate(statusEl, updateNowBtn, checkBtn) {
+    if (checkBtn) {
+        checkBtn.disabled = true;
+        checkBtn.textContent = '检查中...';
+    }
     statusEl.textContent = '正在检查更新...';
     updateNowBtn.style.display = 'none';
 
-    let localVer = APP_VERSION;
     try {
-        const localRes = await fetch(MANIFEST_URL + '?t=' + Date.now(), { cache: 'no-store' });
-        if (localRes.ok) {
-            const localJson = await localRes.json();
-            if (localJson.version) localVer = localJson.version;
-        }
-    } catch (e) {}
-
-    let remoteJson = null;
-    for (const url of REMOTE_MANIFEST_URLS) {
+        let localVer = APP_VERSION;
         try {
-            const res = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' });
-            if (res.ok) {
-                remoteJson = await res.json();
-                break;
+            const localRes = await fetchWithTimeout(MANIFEST_URL + '?t=' + Date.now(), 3000);
+            if (localRes.ok) {
+                const localJson = await localRes.json();
+                if (localJson.version) localVer = localJson.version;
             }
         } catch (e) {}
-    }
 
-    if (!remoteJson || !remoteJson.version) {
-        statusEl.textContent = `当前 v${localVer} · 无法连接 GitHub 检查更新`;
-        return;
-    }
+        let remoteJson = null;
+        for (const url of REMOTE_MANIFEST_URLS) {
+            try {
+                const res = await fetchWithTimeout(url + '?t=' + Date.now(), 6000);
+                if (res.ok) {
+                    remoteJson = await res.json();
+                    break;
+                }
+            } catch (e) {}
+        }
 
-    if (remoteJson.version !== localVer) {
-        statusEl.textContent = `发现新版本 v${remoteJson.version}，当前 v${localVer}`;
-        updateNowBtn.style.display = 'inline-block';
-    } else {
-        statusEl.textContent = `已是最新版本 v${localVer}`;
+        if (!remoteJson || !remoteJson.version) {
+            statusEl.textContent = `当前 v${localVer} · 无法连接 GitHub（若仓库已设为私有或网络受限，请直接用新压缩包覆盖插件目录）`;
+            return;
+        }
+
+        if (remoteJson.version !== localVer) {
+            statusEl.textContent = `发现新版本 v${remoteJson.version}，当前 v${localVer}`;
+            updateNowBtn.style.display = 'inline-block';
+        } else {
+            statusEl.textContent = `已是最新版本 v${localVer}`;
+        }
+    } finally {
+        if (checkBtn) {
+            checkBtn.disabled = false;
+            checkBtn.textContent = '检查更新';
+        }
     }
 }
 
@@ -555,7 +587,7 @@ function mountSettingsPanel() {
     const updateNowBtn = wrapper.querySelector('#paipaigou-do-update-btn');
 
     wrapper.querySelector('#paipaigou-open-btn').addEventListener('click', () => openModal());
-    checkBtn.addEventListener('click', () => checkExtensionUpdate(statusEl, updateNowBtn));
+    checkBtn.addEventListener('click', () => checkExtensionUpdate(statusEl, updateNowBtn, checkBtn));
     updateNowBtn.addEventListener('click', () => performExtensionUpdate(statusEl));
 }
 

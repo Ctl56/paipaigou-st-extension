@@ -13139,16 +13139,42 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
     };
 
     window.paipaiSavePreset = async function(key, obj) {
+      let savedInDB = false;
       if (typeof paipaiDB !== 'undefined' && paipaiDB.setItem) {
-        try { await paipaiDB.setItem(key, obj); } catch (e) { console.warn('paipaiDB.setItem failed:', key, e); }
+        try { await paipaiDB.setItem(key, obj); savedInDB = true; } catch (e) { console.warn('paipaiDB.setItem failed:', key, e); }
       }
-      try { localStorage.setItem(key, JSON.stringify(obj)); } catch (e) { console.warn('localStorage quota fallback to paipaiDB:', key); }
+      try {
+        const str = JSON.stringify(obj);
+        // 超大自定义模板包只存 IndexedDB，避免挤爆同源 localStorage 导致实体书/AO3等小配置写不进去
+        if (!savedInDB || str.length < 350000) {
+          localStorage.setItem(key, str);
+        }
+      } catch (e) { console.warn('localStorage quota fallback to paipaiDB:', key); }
     };
 
     window.addEventListener('load', () => {
       setTimeout(async () => {
         if (typeof paipaiDB === 'undefined' || !paipaiDB.getItem) return;
         try {
+          const hydrateSimpleSelect = async (dbKey, selectId, placeholder) => {
+            const dbVal = await paipaiDB.getItem(dbKey);
+            if (!dbVal || typeof dbVal !== 'object' || Object.keys(dbVal).length === 0) return;
+            try {
+              const cur = JSON.parse(localStorage.getItem(dbKey) || '{}');
+              const merged = { ...dbVal, ...cur };
+              if (JSON.stringify(merged).length < 350000) {
+                localStorage.setItem(dbKey, JSON.stringify(merged));
+              }
+              const sel = document.getElementById(selectId);
+              if (sel) {
+                const prev = sel.value;
+                sel.innerHTML = `<option value="">${placeholder}</option>`;
+                Object.keys(merged).forEach(k => sel.appendChild(new Option(k, k)));
+                if (prev && merged[prev]) sel.value = prev;
+              }
+            } catch (e) {}
+          };
+
           const dbPresets = await paipaiDB.getItem('snapshot_custom_presets');
           if (dbPresets && typeof dbPresets === 'object' && typeof customPresets !== 'undefined') {
             if (Object.keys(dbPresets).length > Object.keys(customPresets).length) {
@@ -13165,6 +13191,18 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
               if (typeof renderTmplPresets === 'function') renderTmplPresets();
             }
           }
+
+          await hydrateSimpleSelect('snapshot_book_presets', 'bookPresetSelect', '- 实体书排版配方库 -');
+          await hydrateSimpleSelect('snapshot_ao3_presets', 'ao3PresetSelect', '- AO3 数据配方库 -');
+          await hydrateSimpleSelect('snapshot_basic_presets', 'basicPresetSelect', '- 基础排版配方库 -');
+          await hydrateSimpleSelect('snapshot_effect_css_presets', 'effectCssPresetSelect', '- 特效CSS配方库 -');
+          await hydrateSimpleSelect('snapshot_text_presets', 'textPresetSelect', '- 正文样式配方库 -');
+          await hydrateSimpleSelect('snapshot_censor_presets', 'censorPresetSelect', '- 屏蔽词配方库 -');
+          await hydrateSimpleSelect('snapshot_font_presets', 'fontPresetSelect', '- 字体配方库 -');
+          await hydrateSimpleSelect('snapshot_color_presets', 'colorPresetSelect', '- 配色配方库 -');
+          await hydrateSimpleSelect('snapshot_trans_presets', 'transPresetSelect', '- 翻译样式配方库 -');
+          await hydrateSimpleSelect('snapshot_mockup_presets', 'mockupPresetSelect', '- 套壳配方库 -');
+
           const dbState = await paipaiDB.getItem('snapshot_state_v9');
           if (dbState && typeof dbState === 'object' && typeof state !== 'undefined' && !localStorage.getItem('snapshot_state_v9')) {
             Object.assign(state, dbState);
