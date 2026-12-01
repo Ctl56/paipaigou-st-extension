@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '2.0.0';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -515,11 +515,11 @@ function getFolderNameFromUrl() {
     return parts[parts.length - 1] || 'paipaigou-st-extension';
 }
 
-async function fetchWithTimeout(url, ms = 6000) {
+async function fetchWithTimeout(url, ms = 4500) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), ms);
     try {
-        return await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+        return await fetch(url, { signal: ctrl.signal });
     } finally {
         clearTimeout(timer);
     }
@@ -530,13 +530,13 @@ async function checkExtensionUpdate(statusEl, updateNowBtn, checkBtn) {
         checkBtn.disabled = true;
         checkBtn.textContent = '检查中...';
     }
-    statusEl.textContent = '正在检查更新...';
+    statusEl.textContent = '正在连接 GitHub 检查更新...';
     updateNowBtn.style.display = 'none';
 
     try {
         let localVer = APP_VERSION;
         try {
-            const localRes = await fetchWithTimeout(MANIFEST_URL + '?t=' + Date.now(), 3000);
+            const localRes = await fetchWithTimeout(MANIFEST_URL + '?t=' + Date.now(), 2500);
             if (localRes.ok) {
                 const localJson = await localRes.json();
                 if (localJson.version) localVer = localJson.version;
@@ -544,18 +544,20 @@ async function checkExtensionUpdate(statusEl, updateNowBtn, checkBtn) {
         } catch (e) {}
 
         let remoteJson = null;
-        for (const url of REMOTE_MANIFEST_URLS) {
-            try {
-                const res = await fetchWithTimeout(url + '?t=' + Date.now(), 6000);
-                if (res.ok) {
-                    remoteJson = await res.json();
-                    break;
-                }
-            } catch (e) {}
-        }
+        try {
+            remoteJson = await Promise.any(
+                REMOTE_MANIFEST_URLS.map(async (url) => {
+                    const res = await fetchWithTimeout(url + '?t=' + Date.now(), 4500);
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const j = await res.json();
+                    if (!j || !j.version) throw new Error('Invalid manifest');
+                    return j;
+                })
+            );
+        } catch (e) {}
 
         if (!remoteJson || !remoteJson.version) {
-            statusEl.textContent = `当前 v${localVer} · 无法连接 GitHub（若仓库已设为私有或网络受限，请直接用新压缩包覆盖插件目录）`;
+            statusEl.textContent = `当前 v${localVer} · 无法连接 GitHub（若仓库已设为私有或网络受限，请直接覆盖压缩包更新）`;
             return;
         }
 
