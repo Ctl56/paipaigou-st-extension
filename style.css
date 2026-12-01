@@ -393,3 +393,7 @@
     justify-content: center;
     font-size: 14px;
 }
+
+#paipaigou-st-modal.paipaigou-android #paipaigou-st-topbar {
+    padding-top: max(env(safe-area-inset-top, 0px), 32px);
+}

@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '2.0.6';
+const APP_VERSION = '2.0.7';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -23,7 +23,7 @@ function ensureModal() {
 
     modalEl = document.createElement('div');
     modalEl.id = 'paipaigou-st-modal';
-    modalEl.className = 'paipaigou-hidden';
+    modalEl.className = /Android/i.test(navigator.userAgent) ? 'paipaigou-hidden paipaigou-android' : 'paipaigou-hidden';
     modalEl.innerHTML = `
         <div id="paipaigou-st-dialog">
             <div id="paipaigou-st-topbar">
@@ -449,6 +449,29 @@ function getMessageAuthorFromNode(node) {
     return context?.chat?.[mesId]?.name || '';
 }
 
+const TRIGGER_MODE_KEY = 'paipaigou_trigger_mode';
+
+function getTriggerMode() {
+    try {
+        const ctx = SillyTavern.getContext();
+        const saved = ctx?.extensionSettings?.[MODULE_NAME]?.triggerMode;
+        if (saved) return saved;
+    } catch (e) {}
+    return localStorage.getItem(TRIGGER_MODE_KEY) || 'double_tap';
+}
+
+function setTriggerMode(mode) {
+    try { localStorage.setItem(TRIGGER_MODE_KEY, mode); } catch (e) {}
+    try {
+        const ctx = SillyTavern.getContext();
+        if (ctx && ctx.extensionSettings) {
+            if (!ctx.extensionSettings[MODULE_NAME]) ctx.extensionSettings[MODULE_NAME] = {};
+            ctx.extensionSettings[MODULE_NAME].triggerMode = mode;
+            if (typeof ctx.saveSettingsDebounced === 'function') ctx.saveSettingsDebounced();
+        }
+    } catch (e) {}
+}
+
 function bindChatSelectionAndDoubleTap() {
     const chatEl = document.getElementById('chat');
     if (!chatEl || chatEl.dataset.paipaiBound) return;
@@ -468,6 +491,7 @@ function bindChatSelectionAndDoubleTap() {
         }, 120);
     };
 
+    // 长按/划选文字始终保留触发
     document.addEventListener('selectionchange', () => {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
@@ -486,28 +510,62 @@ function bindChatSelectionAndDoubleTap() {
     };
 
     chatEl.addEventListener('dblclick', (e) => {
+        if (getTriggerMode() !== 'double_tap') return;
         if (e.target.closest('.mes_text')) {
             triggerParagraph(e.target);
         }
     });
 
+    let tapCount = 0;
     let lastTap = 0;
     let lastTarget = null;
     chatEl.addEventListener('touchend', (e) => {
+        const mode = getTriggerMode();
+        if (mode !== 'double_tap' && mode !== 'triple_tap') return;
         if (!e.target.closest('.mes_text')) return;
         const sel = window.getSelection();
         if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+
         const now = Date.now();
-        if (lastTarget === e.target && now - lastTap < 320 && now - lastTap > 0) {
+        if (lastTarget === e.target && now - lastTap < 380 && now - lastTap > 0) {
+            tapCount++;
+        } else {
+            tapCount = 1;
+        }
+        lastTap = now;
+        lastTarget = e.target;
+
+        const needed = mode === 'triple_tap' ? 3 : 2;
+        if (tapCount >= needed) {
             e.preventDefault();
             triggerParagraph(e.target);
+            tapCount = 0;
             lastTap = 0;
             lastTarget = null;
-        } else {
-            lastTap = now;
-            lastTarget = e.target;
         }
     });
+
+    let lpTimer = null;
+    let lpMoved = false;
+    chatEl.addEventListener('touchstart', (e) => {
+        if (getTriggerMode() !== 'long_press') return;
+        if (e.touches.length !== 1 || !e.target.closest('.mes_text')) return;
+        lpMoved = false;
+        const target = e.target;
+        clearTimeout(lpTimer);
+        lpTimer = setTimeout(() => {
+            if (lpMoved) return;
+            const sel = window.getSelection();
+            if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+            triggerParagraph(target);
+        }, 500);
+    }, { passive: true });
+    chatEl.addEventListener('touchmove', () => {
+        lpMoved = true;
+        clearTimeout(lpTimer);
+    }, { passive: true });
+    chatEl.addEventListener('touchend', () => clearTimeout(lpTimer), { passive: true });
+    chatEl.addEventListener('touchcancel', () => clearTimeout(lpTimer), { passive: true });
 }
 
 function getFolderNameFromUrl() {
@@ -644,6 +702,15 @@ function mountSettingsPanel() {
         <div class="inline-drawer-content">
             <div style="display: flex; flex-direction: column; gap: 8px; padding: 6px 0;">
                 <button type="button" id="paipaigou-open-btn" class="menu_button">打开排排狗工作台</button>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label for="paipaigou-trigger-mode" style="font-size: 12px; opacity: 0.85;">快捷召唤方式（长按划选文字始终有效）</label>
+                    <select id="paipaigou-trigger-mode" class="text_pole">
+                        <option value="double_tap">双击消息段落（默认）</option>
+                        <option value="triple_tap">三击消息段落</option>
+                        <option value="long_press">长按整段消息</option>
+                        <option value="selection_only">仅划选文字触发</option>
+                    </select>
+                </div>
                 <div style="display: flex; gap: 6px; align-items: center;">
                     <button type="button" id="paipaigou-check-update-btn" class="menu_button" style="flex:1;">检查更新</button>
                     <button type="button" id="paipaigou-do-update-btn" class="menu_button" style="flex:1; display:none;">立即更新</button>
@@ -658,6 +725,11 @@ function mountSettingsPanel() {
     const checkBtn = wrapper.querySelector('#paipaigou-check-update-btn');
     const updateNowBtn = wrapper.querySelector('#paipaigou-do-update-btn');
 
+    const modeSel = wrapper.querySelector('#paipaigou-trigger-mode');
+    if (modeSel) {
+        modeSel.value = getTriggerMode();
+        modeSel.addEventListener('change', () => setTriggerMode(modeSel.value));
+    }
     wrapper.querySelector('#paipaigou-open-btn').addEventListener('click', () => openModal());
     checkBtn.addEventListener('click', () => checkExtensionUpdate(statusEl, updateNowBtn, checkBtn));
     updateNowBtn.addEventListener('click', () => performExtensionUpdate(statusEl));

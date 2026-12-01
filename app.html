@@ -9568,6 +9568,10 @@ gid('setRealTimeBtn')?.addEventListener('click', () => {
       if (!card) return;
       const btnSpan = gid('fsTextBtn').querySelector('span');
       const btnIcon = gid('fsTextBtn').querySelector('i');
+      const willBeFs = !card.classList.contains('is-fullscreen');
+      if (willBeFs) {
+        window.__paipaiPreFsScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      }
       card.classList.toggle('is-fullscreen');
       const isFs = card.classList.contains('is-fullscreen');
       if (isFs) {
@@ -9581,8 +9585,9 @@ gid('setRealTimeBtn')?.addEventListener('click', () => {
          document.body.classList.remove('is-fullscreen-mode');
          card.style.removeProperty('height');
          card.style.removeProperty('top');
-         // 退出时：一样强制降落到预览区！
-         forceScrollToPreview();
+         if (typeof window.__paipaiPreFsScrollY === 'number') {
+           setTimeout(() => window.scrollTo(0, window.__paipaiPreFsScrollY), 20);
+         }
       }
       if (window.parent && window.parent !== window) {
          window.parent.postMessage({ type: 'PAIPAIGOU_FULLSCREEN', active: isFs }, window.location.origin);
