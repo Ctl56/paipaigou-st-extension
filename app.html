@@ -12988,12 +12988,9 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
     });
   </script>
 
-  // ===== SillyTavern 插件通信桥接（支持正文导入 + 直接应用模板/自定义配方） =====
-  window.addEventListener('message', (event) => {
-    if (event.origin !== window.location.origin) return;
-    const data = event.data;
-    if (!data || (data.type !== 'PAIPAIGOU_APPLY_TEMPLATE' && data.type !== 'PAIPAIGOU_IMPORT_TEXT')) return;
-
+  // ===== SillyTavern 插件通信桥接（直接填入正文编辑框并切换模板） =====
+  function applySillyTavernPayload(data) {
+    if (!data) return;
     if (typeof data.text === 'string') {
       const te = document.getElementById('textEditor');
       if (te) te.value = data.text;
@@ -13006,16 +13003,7 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
       if (typeof state !== 'undefined') state.name = data.authorName;
     }
 
-    if (data.customPresetName && typeof customPresets !== 'undefined' && customPresets[data.customPresetName]) {
-      if (typeof state !== 'undefined') {
-        state.tmpl = 'custom';
-        state.customTmpl = customPresets[data.customPresetName];
-      }
-      const ta = document.getElementById('customTmplTextarea');
-      if (ta) ta.value = customPresets[data.customPresetName];
-      const sel = document.getElementById('tmplPresetSelect');
-      if (sel) sel.value = data.customPresetName;
-    } else if (data.tmpl) {
+    if (data.tmpl) {
       const btn = document.querySelector(`.tmpl-btn[data-tmpl="${data.tmpl}"]`);
       if (btn) {
         btn.click();
@@ -13026,7 +13014,27 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
 
     if (typeof saveState === 'function') saveState();
     if (typeof updateRender === 'function') updateRender();
-    if (typeof showToast === 'function') showToast('已导入聊天内容并应用模板');
+    if (typeof showToast === 'function') showToast('已填入所选句子并切换模板');
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || (data.type !== 'PAIPAIGOU_APPLY_TEMPLATE' && data.type !== 'PAIPAIGOU_IMPORT_TEXT')) return;
+    try { localStorage.removeItem('paipaigou_pending_import'); } catch (e) {}
+    applySillyTavernPayload(data);
+  });
+
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      try {
+        const raw = localStorage.getItem('paipaigou_pending_import');
+        if (raw) {
+          localStorage.removeItem('paipaigou_pending_import');
+          applySillyTavernPayload(JSON.parse(raw));
+        }
+      } catch (e) {}
+    }, 150);
   });
 </body>
 </html>

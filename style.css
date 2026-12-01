@@ -1,6 +1,5 @@
 /* 排排狗 SillyTavern 插件样式（严格作用域隔离） */
-#paipaigou-st-modal,
-#paipaigou-picker-modal {
+#paipaigou-st-modal {
     position: fixed;
     inset: 0;
     z-index: 99990;
@@ -15,7 +14,7 @@
 }
 
 #paipaigou-st-modal.paipaigou-hidden,
-#paipaigou-picker-modal.paipaigou-hidden {
+#paipaigou-float-bar.paipaigou-hidden {
     display: none !important;
 }
 
@@ -52,8 +51,7 @@
     gap: 8px;
 }
 
-#paipaigou-st-topbar button,
-#paipaigou-picker-dialog button {
+#paipaigou-st-topbar button {
     border: 1px solid #cbd5e1;
     background: #f8fafc;
     color: #334155;
@@ -65,8 +63,7 @@
     transition: all 0.15s ease;
 }
 
-#paipaigou-st-topbar button:hover,
-#paipaigou-picker-dialog button:hover {
+#paipaigou-st-topbar button:hover {
     background: #e2e8f0;
 }
 
@@ -83,170 +80,75 @@
     background: #ffffff;
 }
 
-/* 选句与模板应用弹窗 */
-#paipaigou-picker-dialog {
-    width: 100%;
-    max-width: 560px;
-    max-height: 90dvh;
-    background: #ffffff;
-    color: #1e293b;
-    border-radius: 16px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-    border: 1px solid #e2e8f0;
-}
-
-.paipaigou-picker-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 16px;
-    border-bottom: 1px solid #e2e8f0;
-    font-weight: 700;
-    font-size: 14px;
-    background: #f8fafc;
-}
-
-.paipaigou-picker-body {
-    padding: 14px 16px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    flex: 1;
-}
-
-.paipaigou-section-label {
-    font-size: 12px;
-    font-weight: 700;
-    color: #64748b;
-    margin-bottom: 4px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-.paipaigou-mini-actions {
-    display: flex;
-    gap: 6px;
-}
-
-.paipaigou-mini-actions button {
-    padding: 2px 8px !important;
-    font-size: 11px !important;
-}
-
-#paipaigou-msg-select {
-    width: 100%;
-    padding: 6px 10px;
-    border-radius: 8px;
-    border: 1px solid #cbd5e1;
-    font-size: 12px;
-    background: #ffffff;
+/* 划词 / 双击段落时直接弹出的快捷应用模板浮条 */
+#paipaigou-float-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 76px;
+    transform: translateX(-50%);
+    z-index: 99985;
+    width: min(94vw, 520px);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    border: 1px solid #d8cdd0;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    padding: 10px 12px;
     color: #334155;
-    margin-bottom: 6px;
-}
-
-#paipaigou-sentence-list {
-    max-height: 175px;
-    overflow-y: auto;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    background: #f8fafc;
-    padding: 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-
-.paipaigou-sent-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 7px 9px;
-    border-radius: 8px;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    cursor: pointer;
-    font-size: 12.5px;
-    line-height: 1.45;
-    color: #334155;
-}
-
-.paipaigou-sent-item:hover {
-    border-color: #c5b9bc;
-}
-
-.paipaigou-sent-item input {
-    margin-top: 3px;
-    flex-shrink: 0;
-}
-
-#paipaigou-picked-text {
-    width: 100%;
-    min-height: 92px;
-    border: 1px solid #cbd5e1;
-    border-radius: 10px;
-    padding: 9px 10px;
-    font-size: 13px;
-    line-height: 1.5;
-    resize: vertical;
     box-sizing: border-box;
-    color: #1e293b;
-    background: #ffffff;
 }
 
-.paipaigou-tmpl-grid {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 6px;
-}
-
-.paipaigou-tmpl-chip {
-    padding: 7px 4px !important;
-    font-size: 11px !important;
-    text-align: center;
-    border-radius: 8px !important;
-    border: 1px solid #e2e8f0 !important;
-    background: #f8fafc !important;
-    color: #475569 !important;
-}
-
-.paipaigou-tmpl-chip.active {
-    background: #f4eff0 !important;
-    border-color: #c5b9bc !important;
-    color: #5a5052 !important;
-}
-
-#paipaigou-custom-preset-select {
-    width: 100%;
-    padding: 7px 10px;
-    border-radius: 8px;
-    border: 1px solid #cbd5e1;
-    font-size: 12px;
-    background: #ffffff;
-    color: #334155;
-}
-
-.paipaigou-picker-footer {
-    padding: 12px 16px;
-    border-top: 1px solid #e2e8f0;
+.paipaigou-float-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    background: #f8fafc;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 12px;
 }
 
-.paipaigou-btn-primary {
-    background: #d8cdd0 !important;
-    border-color: #c5b9bc !important;
-    color: #334155 !important;
-    padding: 8px 16px !important;
-    font-size: 13px !important;
+.paipaigou-float-preview {
+    color: #64748b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+}
+
+.paipaigou-float-close {
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 15px;
+    cursor: pointer;
+    padding: 0 4px;
+    line-height: 1;
+}
+
+.paipaigou-float-tmpls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.paipaigou-float-tmpl-btn {
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+
+.paipaigou-float-tmpl-btn:hover,
+.paipaigou-float-tmpl-btn:active {
+    background: #f4eff0;
+    border-color: #c5b9bc;
+    color: #5a5052;
 }
 
 @media (max-width: 768px) {
@@ -259,7 +161,7 @@
         border-radius: 0;
         border: none;
     }
-    .paipaigou-tmpl-grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+    #paipaigou-float-bar {
+        bottom: 68px;
     }
 }
