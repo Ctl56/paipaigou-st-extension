@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '2.0.8';
+const APP_VERSION = '2.0.9';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -478,9 +478,12 @@ function bindChatSelectionAndDoubleTap() {
     chatEl.dataset.paipaiBound = '1';
 
     let selTimer = null;
+    let suppressSelectionUntil = 0;
     const checkSelection = () => {
+        if (Date.now() < suppressSelectionUntil) return;
         clearTimeout(selTimer);
         selTimer = setTimeout(() => {
+            if (Date.now() < suppressSelectionUntil) return;
             const sel = window.getSelection();
             if (!sel || sel.isCollapsed) return;
             const text = sel.toString().trim();
@@ -513,6 +516,10 @@ function bindChatSelectionAndDoubleTap() {
         const mesTextEl = targetEl.closest('.mes_text');
         if (!mesTextEl) return '';
         const blockEl = targetEl.closest('.mes_text p, .mes_text li, .mes_text blockquote') || mesTextEl;
+        const barVisible = !!(floatBarEl && !floatBarEl.classList.contains('paipaigou-hidden'));
+        if (!barVisible) {
+            suppressSelectionUntil = Date.now() + 500;
+        }
         try {
             const range = document.createRange();
             range.selectNodeContents(blockEl);
@@ -520,7 +527,11 @@ function bindChatSelectionAndDoubleTap() {
             sel.removeAllRanges();
             sel.addRange(range);
         } catch (e) {}
-        return (blockEl.innerText || '').trim();
+        const txt = (blockEl.innerText || '').trim();
+        if (barVisible && txt) {
+            showFloatBar(txt, getMessageAuthorFromNode(targetEl));
+        }
+        return txt;
     };
 
     chatEl.addEventListener('dblclick', (e) => {
