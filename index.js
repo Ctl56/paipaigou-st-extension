@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '2.0.7';
+const APP_VERSION = '2.0.8';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -509,10 +509,27 @@ function bindChatSelectionAndDoubleTap() {
         showFloatBar(text, getMessageAuthorFromNode(targetEl));
     };
 
+    const selectParagraphInDom = (targetEl) => {
+        const mesTextEl = targetEl.closest('.mes_text');
+        if (!mesTextEl) return '';
+        const blockEl = targetEl.closest('.mes_text p, .mes_text li, .mes_text blockquote') || mesTextEl;
+        try {
+            const range = document.createRange();
+            range.selectNodeContents(blockEl);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+        } catch (e) {}
+        return (blockEl.innerText || '').trim();
+    };
+
     chatEl.addEventListener('dblclick', (e) => {
-        if (getTriggerMode() !== 'double_tap') return;
-        if (e.target.closest('.mes_text')) {
+        if (!e.target.closest('.mes_text')) return;
+        if (getTriggerMode() === 'double_tap') {
             triggerParagraph(e.target);
+        } else {
+            // 即使切换了其他召唤方式，双击依然可以直接选中整段
+            selectParagraphInDom(e.target);
         }
     });
 
@@ -520,12 +537,11 @@ function bindChatSelectionAndDoubleTap() {
     let lastTap = 0;
     let lastTarget = null;
     chatEl.addEventListener('touchend', (e) => {
-        const mode = getTriggerMode();
-        if (mode !== 'double_tap' && mode !== 'triple_tap') return;
         if (!e.target.closest('.mes_text')) return;
         const sel = window.getSelection();
         if (sel && !sel.isCollapsed && sel.toString().trim()) return;
 
+        const mode = getTriggerMode();
         const now = Date.now();
         if (lastTarget === e.target && now - lastTap < 380 && now - lastTap > 0) {
             tapCount++;
@@ -535,10 +551,24 @@ function bindChatSelectionAndDoubleTap() {
         lastTap = now;
         lastTarget = e.target;
 
-        const needed = mode === 'triple_tap' ? 3 : 2;
-        if (tapCount >= needed) {
-            e.preventDefault();
-            triggerParagraph(e.target);
+        if (mode === 'triple_tap') {
+            if (tapCount === 2) {
+                selectParagraphInDom(e.target);
+            } else if (tapCount >= 3) {
+                e.preventDefault();
+                triggerParagraph(e.target);
+                tapCount = 0;
+                lastTap = 0;
+                lastTarget = null;
+            }
+        } else if (tapCount >= 2) {
+            if (mode === 'double_tap') {
+                e.preventDefault();
+                triggerParagraph(e.target);
+            } else {
+                // 长按/仅划选模式下，双击整段依然直接选中该段文字
+                selectParagraphInDom(e.target);
+            }
             tapCount = 0;
             lastTap = 0;
             lastTarget = null;

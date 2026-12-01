@@ -6252,6 +6252,18 @@ thQuoteOn: false, thQuoteName: '排排狗', thQuoteTime: '2h', thQuoteContent: '
         paipaiDB.setItem('snapshot_heavy_images', heavyImages);
       }
 
+      Object.keys(tempState).forEach(k => {
+        if (k.endsWith('_buffer')) delete tempState[k];
+        if (typeof tempState[k] === 'string' && tempState[k].length > 80000 && k.toLowerCase().includes('fontdata')) {
+          delete tempState[k];
+        }
+      });
+      if (state.floatSize) {
+        try { localStorage.setItem('paipaigou_float_size_saved', String(state.floatSize)); } catch (e) {}
+      }
+      if (typeof paipaiDB !== 'undefined' && paipaiDB.setItem) {
+        try { paipaiDB.setItem('snapshot_state_v9', tempState); } catch (e) {}
+      }
       try { localStorage.setItem('snapshot_state_v9', JSON.stringify(tempState)); } catch (e) {}
 
       if (typeof window.triggerAutoSnapshot === 'function') window.triggerAutoSnapshot();
@@ -6264,6 +6276,7 @@ thQuoteOn: false, thQuoteName: '排排狗', thQuoteTime: '2h', thQuoteContent: '
       }
 
       const saved = localStorage.getItem('snapshot_state_v9') || localStorage.getItem('snapshot_state_v8');
+      const savedFloatSz = parseInt(localStorage.getItem('paipaigou_float_size_saved') || '', 10);
       if (saved) {
         try {
           Object.assign(state, JSON.parse(saved));
@@ -6578,8 +6591,9 @@ if(gid('chatSkinSelect')) gid('chatSkinSelect').value = state.chatSkin || 'wecha
       }
       if(gid('isImgAdjustCheck')) gid('isImgAdjustCheck').checked = state.isImgAdjust || false;
       if(gid('videoTimeInput')) gid('videoTimeInput').value = state.videoTime || '00:15';
-      if(gid('floatSizeRange')) gid('floatSizeRange').value = state.floatSize || 44;
-      if(gid('floatSizeDisplay')) gid('floatSizeDisplay').textContent = (state.floatSize || 44) + 'px';
+      if (!isNaN(savedFloatSz) && savedFloatSz >= 24 && savedFloatSz <= 100) state.floatSize = savedFloatSz;
+      if(gid('floatSizeRange')) gid('floatSizeRange').value = state.floatSize || 36;
+      if(gid('floatSizeDisplay')) gid('floatSizeDisplay').textContent = (state.floatSize || 36) + 'px';
       if(gid('floatUrlInput')) gid('floatUrlInput').value = state.floatImgUrl || '';
       
      if(gid('mockupEnableCheck')) gid('mockupEnableCheck').checked = state.mockupEnable || false;
@@ -9399,6 +9413,15 @@ bindRange('lbxBgHeightRange', 'lbxBgHeight', 'lbxBgHeightDisplay', 'px');
       saveState(); updateRender();
     });
     bindRange('floatSizeRange', 'floatSize', 'floatSizeDisplay', 'px');
+    gid('floatSizeRange')?.addEventListener('change', (e) => {
+      const v = parseInt(e.target.value, 10);
+      if (!isNaN(v)) {
+        state.floatSize = v;
+        try { localStorage.setItem('paipaigou_float_size_saved', String(v)); } catch (err) {}
+        if (gid('floatSizeDisplay')) gid('floatSizeDisplay').textContent = v + 'px';
+        saveState(); updateRender();
+      }
+    });
     bindRange('mockupHeightRange', 'mockupHeight', 'mockupHeightDisplay', 'px');
     const bindOpacityNum = (id, key) => {
       gid(id)?.addEventListener('input', (e) => {
