@@ -1,5 +1,5 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
@@ -167,7 +167,7 @@ function ensureImageSaveModal() {
             </div>
             <div class="paipaigou-img-foot" style="flex-wrap:wrap;gap:6px;">
                 <button type="button" id="paipaigou-img-share">存到相册</button>
-                <button type="button" id="paipaigou-img-open">单独打开图片</button>
+                <button type="button" id="paipaigou-img-copy">复制图片</button>
                 <button type="button" id="paipaigou-img-download">下载文件</button>
             </div>
         </div>
@@ -205,16 +205,33 @@ function ensureImageSaveModal() {
         }
     });
 
-    imgModalEl.querySelector('#paipaigou-img-open').addEventListener('click', () => {
-        const imgSrc = lastExportBlobUrl || lastExportImage.dataUrl;
-        if (!imgSrc) return;
-        const win = window.open('', '_blank');
-        if (win) {
-            win.document.open();
-            win.document.write(`<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>长按图片存相册</title><style>body{margin:0;background:#111;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:12px;box-sizing:border-box;}img{max-width:100%;height:auto;border-radius:8px;-webkit-touch-callout:default !important;}</style></head><body><img src="${imgSrc}" alt="排排狗出图" /></body></html>`);
-            win.document.close();
-        } else {
-            window.location.href = imgSrc;
+    imgModalEl.querySelector('#paipaigou-img-copy').addEventListener('click', async () => {
+        const btn = imgModalEl.querySelector('#paipaigou-img-copy');
+        if (!lastExportImage.dataUrl) return;
+        try {
+            const img = new Image();
+            img.src = lastExportBlobUrl || lastExportImage.dataUrl;
+            await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth || img.width;
+            canvas.height = img.naturalHeight || img.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            const pngBlob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+            if (pngBlob && navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+                if (btn) {
+                    const orig = btn.textContent;
+                    btn.textContent = '已复制';
+                    setTimeout(() => { btn.textContent = orig; }, 1500);
+                }
+                return;
+            }
+        } catch (e) {}
+        if (btn) {
+            const orig = btn.textContent;
+            btn.textContent = '当前环境不支持复制';
+            setTimeout(() => { btn.textContent = orig; }, 1800);
         }
     });
 
@@ -247,6 +264,8 @@ function showImageSaveModal(dataUrl, fileName, ratio, format) {
     }
     lastExportImage = { dataUrl, fileName: fname, file: fileObj };
     const imgEl = imgModalEl.querySelector('#paipaigou-img-preview');
+    const isIOSStandalone = /iPhone|iPad|iPod/i.test(navigator.userAgent) && (window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches);
+    imgEl.style.webkitTouchCallout = isIOSStandalone ? 'none' : 'default';
     imgEl.style.opacity = '1';
     imgEl.src = lastExportBlobUrl || dataUrl;
     const shareBtn = imgModalEl.querySelector('#paipaigou-img-share');
@@ -587,32 +606,54 @@ async function checkExtensionUpdate(statusEl, updateNowBtn, checkBtn) {
 async function performExtensionUpdate(statusEl) {
     const context = SillyTavern.getContext();
     const folder = getFolderNameFromUrl();
-    const isThirdParty = new URL('./', import.meta.url).pathname.includes('/third-party/');
-    const candidates = [
-        { extensionName: isThirdParty ? `third-party/${folder}` : folder, global: isThirdParty },
-        { extensionName: folder, global: true },
-        { extensionName: folder, global: false },
-        { extensionName: `third-party/${folder}`, global: true }
-    ];
-
     statusEl.textContent = '正在拉取更新...';
-    for (const payload of candidates) {
-        try {
-            const res = await fetch('/api/extensions/update', {
-                method: 'POST',
-                headers: context.getRequestHeaders(),
-                body: JSON.stringify(payload)
-            });
-            if (res.ok) {
-                toastr.success('排排狗更新成功，正在刷新页面');
-                setTimeout(() => location.reload(), 700);
-                return;
+
+    let targetPayload = null;
+    try {
+        const discRes = await fetch('/api/extensions/discover', {
+            method: 'GET',
+            headers: context.getRequestHeaders(),
+            cache: 'no-store'
+        });
+        if (discRes.ok) {
+            const list = await discRes.json();
+            if (Array.isArray(list)) {
+                const hit = list.find(ext => {
+                    const n = String(ext?.name || '');
+                    return n === folder || n === `third-party/${folder}` || n.endsWith(`/${folder}`);
+                });
+                if (hit) {
+                    targetPayload = {
+                        extensionName: hit.name,
+                        global: hit.type === 'global'
+                    };
+                }
             }
-        } catch (e) {}
+        }
+    } catch (e) {}
+
+    if (!targetPayload) {
+        const isThirdParty = new URL('./', import.meta.url).pathname.includes('/third-party/');
+        targetPayload = {
+            extensionName: isThirdParty ? `third-party/${folder}` : folder,
+            global: false
+        };
     }
 
-    statusEl.textContent = '自动更新未成功，请点击酒馆「管理扩展」里的 Update';
-    toastr.warning('请到酒馆扩展管理里点 Update');
+    try {
+        const res = await fetch('/api/extensions/update', {
+            method: 'POST',
+            headers: context.getRequestHeaders(),
+            body: JSON.stringify(targetPayload)
+        });
+        if (res.ok) {
+            statusEl.textContent = '更新成功，正在刷新页面...';
+            setTimeout(() => location.reload(), 600);
+            return;
+        }
+    } catch (e) {}
+
+    statusEl.textContent = '未能自动拉取，请直接用新压缩包覆盖插件目录或到扩展管理点击 Update';
 }
 
 function mountSettingsPanel() {

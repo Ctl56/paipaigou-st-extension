@@ -8,7 +8,7 @@
     flex-direction: column;
     align-items: stretch;
     justify-content: stretch;
-    padding: 0;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0;
     box-sizing: border-box;
 }
 
@@ -21,7 +21,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 12px;
+    padding: max(12px, env(safe-area-inset-top, 12px)) 12px max(12px, env(safe-area-inset-bottom, 12px)) 12px;
     box-sizing: border-box;
 }
 
