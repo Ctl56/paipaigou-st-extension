@@ -141,7 +141,7 @@ textarea {
       flex-direction: column !important;
       background: #ffffff !important;
  /* 修复左右间隙 */
-          padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0) 0 !important;
+          padding: 0 !important;
       margin: 0 !important;
       box-sizing: border-box !important;
       /* 强制截断外围滚动 */
@@ -247,7 +247,7 @@ textarea {
       flex-direction: column !important;
       background: #ffffff !important;
       /* 修复左右间隙 */
-          padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0) 0 !important;
+          padding: 0 !important;
       margin: 0 !important;
       box-sizing: border-box !important;
     }
@@ -460,10 +460,20 @@ textarea {
     }, 80);
   </script>
     
-    <!-- 第一行：顶部花体字标题 -->
-    <h1 class="text-[#5a5052] text-[36px] md:text-[38px] font-normal tracking-wide opacity-90 pl-1 leading-none" style="font-family: 'Parisienne', 'Great Vibes', cursive;">
-      PaiPaiGou
-    </h1>
+    <!-- 第一行：顶部花体字标题 + 合并后的刷新/关闭图标 -->
+    <div class="flex items-center justify-between gap-2">
+      <h1 class="text-[#5a5052] text-[36px] md:text-[38px] font-normal tracking-wide opacity-90 pl-1 leading-none" style="font-family: 'Parisienne', 'Great Vibes', cursive;">
+        PaiPaiGou
+      </h1>
+      <div id="stHostHeaderBtns" class="hidden items-center gap-3 pr-0.5">
+        <button type="button" id="stHeaderReloadBtn" title="刷新" aria-label="刷新" class="text-slate-400 hover:text-slate-600 transition active:scale-95 flex items-center justify-center p-0.5">
+          <i class="ph-bold ph-arrows-clockwise text-[13px]"></i>
+        </button>
+        <button type="button" id="stHeaderCloseBtn" title="关闭" aria-label="关闭" class="text-slate-400 hover:text-slate-600 transition active:scale-95 flex items-center justify-center p-0.5">
+          <i class="ph-bold ph-x text-[14px]"></i>
+        </button>
+      </div>
+    </div>
     
     <!-- 第二行：底部控制栏（利用 flex justify-between 将两侧强制拉开，并在同一绝对水平线上） -->
     <div class="flex items-center justify-between mt-1 pl-1.5 pr-0.5">
@@ -486,9 +496,9 @@ textarea {
         </button>
         
         <!-- 导入：换成了原本的向下箭头 -->
-        <label class="cursor-pointer text-slate-400 hover:text-slate-600 transition active:scale-95 mb-0 flex items-center justify-center" title="导入">
+        <label id="importDataTriggerBtn" class="cursor-pointer text-slate-400 hover:text-slate-600 transition active:scale-95 mb-0 flex items-center justify-center p-0.5" title="导入">
           <i class="ph-bold ph-download-simple text-[13px]"></i>
-          <input type="file" id="importDataInput" accept=".json,application/json" class="sr-only" />
+          <input type="file" id="importDataInput" class="hidden" />
         </label>
         
         <!-- 备份：换成了原本的向上箭头 -->
@@ -1204,7 +1214,7 @@ textarea {
               </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
-              <div><label class="block text-xs text-slate-500 mb-1">作者昵称</label><input type="text" id="metaName" class="w-full border border-slate-200 bg-transparent rounded-lg p-2 text-xs focus:outline-none focus:border-[#c5b9bc] focus:ring-1 focus:ring-[#c5b9bc]" /></div>
+              <div><div class="flex items-center justify-between mb-1"><label class="text-xs text-slate-500">作者昵称</label><button type="button" id="syncStCharBtn" class="hidden text-[10px] font-bold text-[#716366] bg-[#f4eff0] hover:bg-[#e8dfe2] border border-[#d8cdd0] px-1.5 py-0.5 rounded-full transition active:scale-95">同步角色卡</button></div><input type="text" id="metaName" class="w-full border border-slate-200 bg-transparent rounded-lg p-2 text-xs focus:outline-none focus:border-[#c5b9bc] focus:ring-1 focus:ring-[#c5b9bc]" /></div>
               <div><label class="block text-xs text-slate-500 mb-1">账号 Handle</label><input type="text" id="metaHandle" class="w-full border border-slate-200 bg-transparent rounded-lg p-2 text-xs focus:outline-none focus:border-[#c5b9bc] focus:ring-1 focus:ring-[#c5b9bc]" /></div>
             </div>
             <!-- 新增：独立的配图与比例控制栏 -->
@@ -3538,8 +3548,8 @@ window.addEventListener('DOMContentLoaded', () => {
                 <button type="button" id="openSquareBtn" class="text-[10px] text-[#8b7e81] hover:text-slate-600 transition font-bold px-2 py-1 bg-[#f4eff0] border border-[#d8cdd0] rounded active:scale-95 flex items-center gap-1"><i class="ph-bold ph-storefront"></i> 配方广场</button>
               </div>
               <div class="flex items-center gap-1 shrink-0">
-                <label class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded text-[10px] font-bold transition mb-0">
-                  导入 <input type="file" id="customTmplUpload" accept=".html,.txt,.json,text/html,application/json" multiple class="sr-only" />
+                <label id="customTmplImportTriggerBtn" class="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded text-[10px] font-bold transition mb-0 inline-flex items-center">
+                  导入 <input type="file" id="customTmplUpload" multiple class="hidden" />
                 </label>
                 <button type="button" id="exportTmplBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded text-[10px] font-bold transition">导出</button>
                 <button type="button" id="exportGroupTmplBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded text-[10px] font-bold transition">打包该组</button>
@@ -11058,20 +11068,20 @@ const thQModal = gid('thQuoteModal');
       gid('tmplPresetSelect').value = ''; 
     };
  
-      gid('customTmplUpload')?.addEventListener('change', async (e) => {
-      const files = Array.from(e.target.files);
-      if (files.length === 0) return;
+      window.__paipaiImportCustomTmplItems = async function(fileItems) {
+      if (!Array.isArray(fileItems) || fileItems.length === 0) return;
 
       let importedCount = 0;
       let lastImportedName = '';
       let customGroups = JSON.parse(localStorage.getItem('snapshot_custom_groups') || '[]');
 
-      for (const file of files) {
+      for (const file of fileItems) {
         try {
-          const text = await file.text();
+          const text = String(file.text || '');
+          const fname = String(file.name || '未命名模板.html');
           
           // 1. 如果导入的是打包合集 (.json)
-          if (file.name.endsWith('.json')) {
+          if (fname.toLowerCase().endsWith('.json')) {
             const json = JSON.parse(text);
             const templateDict = json.presets || json; // 兼容全站备份包和纯模板包
             for (let name in templateDict) {
@@ -11088,7 +11098,7 @@ const thQModal = gid('thQuoteModal');
           } 
           // 2. 如果导入的是单个或多个 .html / .txt 文件
           else {
-            const recipeName = file.name.replace(/\.[^/.]+$/, "");
+            const recipeName = fname.replace(/\.[^/.]+$/, "");
             customPresets[recipeName] = text;
             importedCount++;
             lastImportedName = recipeName;
@@ -11129,6 +11139,16 @@ const thQModal = gid('thQuoteModal');
       } else {
         showToast('未识别到有效的模板文件');
       }
+    };
+
+    gid('customTmplUpload')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+      const items = [];
+      for (const f of files) {
+        try { items.push({ name: f.name, text: await f.text() }); } catch (err) {}
+      }
+      await window.__paipaiImportCustomTmplItems(items);
       e.target.value = '';
     });
 
@@ -11998,7 +12018,23 @@ const thQModal = gid('thQuoteModal');
       const currentQQ = localStorage.getItem('paipaigou_qq_login');
       if (!currentQQ) return showToast('未检测到登录状态，无法拉取');
 
-      if (!confirm('确定要从云端恢复数据吗？当前设备上的未保存设置和字体将被云端数据覆盖。')) return;
+      const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+      const MAX_WEEKLY_RESTORES = 3;
+      const quotaKey = `paipaigou_cloud_restore_quota_${currentQQ}`;
+      const nowTs = Date.now();
+      let restoreLogs = [];
+      try {
+        restoreLogs = JSON.parse(localStorage.getItem(quotaKey) || '[]').filter(t => typeof t === 'number' && (nowTs - t) < WEEK_MS);
+      } catch (e) { restoreLogs = []; }
+
+      if (restoreLogs.length >= MAX_WEEKLY_RESTORES) {
+        const nextAvail = new Date(Math.min(...restoreLogs) + WEEK_MS);
+        const dateTip = `${nextAvail.getMonth() + 1}月${nextAvail.getDate()}日`;
+        return showToast(`7天内最多恢复${MAX_WEEKLY_RESTORES}次，${dateTip}后重置；平时请用顶栏本地导入导出`);
+      }
+
+      const leftCount = MAX_WEEKLY_RESTORES - restoreLogs.length;
+      if (!confirm(`确定要从云端恢复数据吗？（当前账号 7 天内剩余 ${leftCount}/${MAX_WEEKLY_RESTORES} 次，平时迁移建议优先使用顶栏本地导入导出）`)) return;
 
       const btn = gid('cloudDownloadBtn');
       const origText = btn.innerHTML;
@@ -12071,6 +12107,8 @@ const thQModal = gid('thQuoteModal');
           }
         }
 
+        restoreLogs.push(Date.now());
+        try { localStorage.setItem(quotaKey, JSON.stringify(restoreLogs)); } catch (e) {}
         showToast('云端数据同步成功！页面即将刷新');
         setTimeout(() => location.reload(), 800);
       } catch (err) {
@@ -12096,7 +12134,9 @@ const thQModal = gid('thQuoteModal');
         mockupPresets: JSON.parse(localStorage.getItem('snapshot_mockup_presets') || '{}'),
         bookPresets: JSON.parse(localStorage.getItem('snapshot_book_presets') || '{}'),
         ao3Presets: JSON.parse(localStorage.getItem('snapshot_ao3_presets') || '{}'),
-        cssPresets: JSON.parse(localStorage.getItem('snapshot_effect_css_presets') || '{}')
+        cssPresets: JSON.parse(localStorage.getItem('snapshot_effect_css_presets') || '{}'),
+        textPresets: JSON.parse(localStorage.getItem('snapshot_text_presets') || '{}'),
+        customGroups: JSON.parse(localStorage.getItem('snapshot_custom_groups') || '[]')
       };
       const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
       const dateStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -12118,13 +12158,9 @@ const thQModal = gid('thQuoteModal');
       if(typeof showToast === 'function') showToast('全站数据及配方已下载');
     });
 
-    gid('importDataInput')?.addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async (ev) => {
+    window.__paipaiImportBackupText = async function(rawInput) {
         try {
-          let rawText = (ev.target.result || '').replace(/^\uFEFF/, '').trim();
+          let rawText = String(rawInput || '').replace(/^\uFEFF/, '').trim();
           const data = JSON.parse(rawText);
           if (!data || typeof data !== 'object') throw new Error('无效的 JSON 对象');
 
@@ -12186,7 +12222,13 @@ const thQModal = gid('thQuoteModal');
           console.error('导入备份报错:', err);
           if (typeof showToast === 'function') showToast('导入失败：' + (err.message || '文件格式错误'));
         }
-      };
+    };
+
+    gid('importDataInput')?.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => window.__paipaiImportBackupText(ev.target.result || '');
       reader.readAsText(file);
       e.target.value = '';
     });
@@ -13368,11 +13410,30 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
       };
       ['postImages','postImageUrl','avatarUrl','floatImgUrl','quoteAvatarUrl','thQuoteAvatarUrl','thThreadAvatar1','thThreadAvatar2','thThreadAvatar3'].forEach(k => delete cleanState[k]);
       Object.keys(cleanState).forEach(k => { if (k.endsWith('_buffer')) delete cleanState[k]; });
+      cleanState._savedAt = Date.now();
       if (typeof paipaiDB !== 'undefined') {
         await paipaiDB.setItem('snapshot_heavy_images', heavyImages);
         await paipaiDB.setItem('snapshot_state_v9', cleanState);
       }
-      try { localStorage.setItem('snapshot_state_v9', JSON.stringify(cleanState)); } catch (e) {}
+      const lsClean = { ...cleanState };
+      delete lsClean.postImages;
+      Object.keys(lsClean).forEach(k => {
+        if (typeof lsClean[k] === 'string' && lsClean[k].length > 35000 && k !== 'customTmpl' && k !== 'content') {
+          delete lsClean[k];
+        }
+      });
+      try {
+        localStorage.setItem('snapshot_state_v9', JSON.stringify(lsClean));
+      } catch (e) {
+        try {
+          localStorage.removeItem('paipai_history');
+          localStorage.removeItem('snapshot_custom_presets');
+          localStorage.setItem('snapshot_state_v9', JSON.stringify(lsClean));
+        } catch (e2) {}
+      }
+      if (window.parent && window.parent !== window) {
+        try { window.parent.postMessage({ type: 'PAIPAIGOU_SAVE_STATE', state: lsClean }, window.location.origin); } catch (e) {}
+      }
     };
 
     window.paipaiSavePreset = async function(key, obj) {
@@ -13485,7 +13546,15 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
         if (te) te.value = data.text;
         if (typeof state !== 'undefined') state.content = data.text;
       }
-      // 保留用户在排排狗里自己设置的名字，不强行覆盖 metaName / state.name
+      if (data.syncCharName && typeof data.syncCharName === 'string') {
+        const mn = document.getElementById('metaName');
+        if (mn) mn.value = data.syncCharName;
+        if (typeof state !== 'undefined') state.name = data.syncCharName;
+      }
+      if (data.syncCharAvatar && typeof data.syncCharAvatar === 'string') {
+        if (typeof state !== 'undefined') state.avatarUrl = data.syncCharAvatar;
+      }
+      window.__paipaiUserEdited = true;
       if (data.tmpl) {
         const btn = document.querySelector(`.tmpl-btn[data-tmpl="${data.tmpl}"]`);
         if (btn) btn.click();
@@ -13725,7 +13794,7 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
           prepare: closeGlobalSettingsIfOpen
         },
         {
-          selector: '#customTmplUpload',
+          selector: '#customTmplImportTriggerBtn',
           tag: '自定义模板区',
           title: '自定义模板在这里导入与管理',
           desc: '已为你展开自定义模板区：可以点击这里批量导入 .html 模板文件，也能切换分组、搜索、编辑或导出自己的模板。',
@@ -13751,7 +13820,7 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
           }
         },
         {
-          selector: '#importDataInput',
+          selector: '#importDataTriggerBtn',
           tag: '顶栏本地备份',
           title: '导入导出全站本地备份',
           desc: '关闭设置后，顶栏向下箭头可导入全站备份 .json 文件，向上箭头可导出全部数据与配方。',
@@ -13981,6 +14050,129 @@ gid('lbxScoreInput')?.addEventListener('input', () => {
       });
     })();
   </script>
+
+
+  <script>
+    (function initStMergedHeaderAndCharSync() {
+      if (window.parent && window.parent !== window) {
+        const btnWrap = document.getElementById('stHostHeaderBtns');
+        if (btnWrap) {
+          btnWrap.classList.remove('hidden');
+          btnWrap.classList.add('flex');
+        }
+        const syncBtn = document.getElementById('syncStCharBtn');
+        if (syncBtn) syncBtn.classList.remove('hidden');
+      }
+
+      document.getElementById('stHeaderReloadBtn')?.addEventListener('click', () => {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'PAIPAIGOU_RELOAD_APP' }, window.location.origin);
+        } else {
+          location.reload();
+        }
+      });
+
+      document.getElementById('stHeaderCloseBtn')?.addEventListener('click', () => {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'PAIPAIGOU_CLOSE_MODAL' }, window.location.origin);
+        }
+      });
+
+      document.getElementById('syncStCharBtn')?.addEventListener('click', () => {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'PAIPAIGOU_REQUEST_CHAR' }, window.location.origin);
+        }
+      });
+
+      window.addEventListener('message', (event) => {
+        if (event.origin !== window.location.origin) return;
+        const d = event.data;
+        if (!d || d.type !== 'PAIPAIGOU_CHAR_INFO') return;
+        let updated = false;
+        if (d.name && typeof d.name === 'string') {
+          const mn = document.getElementById('metaName');
+          if (mn) mn.value = d.name;
+          if (typeof state !== 'undefined') state.name = d.name;
+          updated = true;
+        }
+        if (d.avatarDataUrl && typeof d.avatarDataUrl === 'string') {
+          if (typeof state !== 'undefined') state.avatarUrl = d.avatarDataUrl;
+          updated = true;
+        }
+        if (updated) {
+          window.__paipaiUserEdited = true;
+          if (typeof saveState === 'function') saveState();
+          if (typeof updateRender === 'function') updateRender();
+          if (typeof showToast === 'function') showToast('已同步当前酒馆角色卡');
+        } else if (typeof showToast === 'function') {
+          showToast('未检测到当前打开的角色卡');
+        }
+      });
+    })();
+  </script>
+
+
+  <style>
+    body > header {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      width: 100% !important;
+      z-index: 60 !important;
+      transition: transform 0.22s ease !important;
+      will-change: transform;
+    }
+    body > header.ppg-header-hidden {
+      transform: translateY(-110%) !important;
+    }
+    body.is-fullscreen-mode > header {
+      display: none !important;
+    }
+  </style>
+  <script>
+    (function initSmartScrollHeader() {
+      const header = document.querySelector('body > header');
+      if (!header) return;
+
+      const syncBodyOffset = () => {
+        if (document.body.classList.contains('is-fullscreen-mode')) return;
+        const h = header.offsetHeight;
+        if (h > 0) document.body.style.paddingTop = h + 'px';
+      };
+
+      syncBodyOffset();
+      window.addEventListener('resize', syncBodyOffset);
+      if (typeof ResizeObserver !== 'undefined') {
+        try { new ResizeObserver(syncBodyOffset).observe(header); } catch (e) {}
+      }
+
+      let lastY = window.scrollY || document.documentElement.scrollTop || 0;
+      let ticking = false;
+
+      window.addEventListener('scroll', () => {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => {
+          ticking = false;
+          const curY = window.scrollY || document.documentElement.scrollTop || 0;
+          const delta = curY - lastY;
+          const headerH = header.offsetHeight || 64;
+
+          if (curY <= headerH) {
+            header.classList.remove('ppg-header-hidden');
+          } else if (delta > 8) {
+            header.classList.add('ppg-header-hidden');
+          } else if (delta < -6) {
+            header.classList.remove('ppg-header-hidden');
+          }
+          lastY = curY < 0 ? 0 : curY;
+        });
+      }, { passive: true });
+    })();
+  </script>
+
+
 
 </body>
 </html>

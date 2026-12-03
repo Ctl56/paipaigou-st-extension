@@ -1,11 +1,11 @@
 const MODULE_NAME = 'paipaigou';
-const APP_VERSION = '2.1.8';
+const APP_VERSION = '2.3.1';
 const APP_URL = new URL('./app.html?v=' + APP_VERSION, import.meta.url).href;
 const MANIFEST_URL = new URL('./manifest.json', import.meta.url).href;
 const REMOTE_MANIFEST_URLS = [
-    'https://raw.githubusercontent.com/Ctl56/paipaigou-st-extension/main/manifest.json',
-    'https://cdn.jsdelivr.net/gh/Ctl56/paipaigou-st-extension@main/manifest.json',
-    'https://raw.githubusercontent.com/Ctl56/paipaigou-st-extension/master/manifest.json'
+    'https://raw.githubusercontent.com/jiduandexin-dotcom/Paipaigo/main/manifest.json',
+    'https://cdn.jsdelivr.net/gh/jiduandexin-dotcom/Paipaigo@main/manifest.json',
+    'https://raw.githubusercontent.com/jiduandexin-dotcom/Paipaigo/master/manifest.json'
 ];
 const PENDING_IMPORT_KEY = 'paipaigou_pending_import';
 
@@ -47,6 +47,96 @@ function persistAppStateToHost(st) {
     } catch (e) {}
 }
 
+
+function isHostDarkTheme() {
+    try {
+        const probe = document.getElementById('chat') || document.body;
+        const bg = getComputedStyle(probe).backgroundColor || getComputedStyle(document.body).backgroundColor || '';
+        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/);
+        if (m) {
+            const a = m[4] !== undefined ? parseFloat(m[4]) : 1;
+            if (a > 0.15) {
+                const lum = 0.299 * parseInt(m[1], 10) + 0.587 * parseInt(m[2], 10) + 0.114 * parseInt(m[3], 10);
+                return lum < 145;
+            }
+        }
+        const txt = getComputedStyle(document.body).color || '';
+        const tm = txt.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (tm) {
+            const lum = 0.299 * parseInt(tm[1], 10) + 0.587 * parseInt(tm[2], 10) + 0.114 * parseInt(tm[3], 10);
+            return lum > 160;
+        }
+    } catch (e) {}
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+function applyHostTheme(el) {
+    if (!el) return;
+    const dark = isHostDarkTheme();
+    el.classList.toggle('paipaigou-dark', dark);
+    el.classList.toggle('paipaigou-light', !dark);
+}
+
+async function imageUrlToDataUrl(url) {
+    if (!url) return '';
+    if (url.startsWith('data:')) return url;
+    try {
+        const res = await fetch(url);
+        if (!res.ok) return '';
+        const blob = await res.blob();
+        const bmpUrl = URL.createObjectURL(blob);
+        try {
+            const img = new Image();
+            img.src = bmpUrl;
+            await new Promise((resolve, reject) => {
+                img.onload = resolve;
+                img.onerror = reject;
+            });
+            const maxSide = 256;
+            const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round((img.naturalWidth || 128) * scale));
+            canvas.height = Math.max(1, Math.round((img.naturalHeight || 128) * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL('image/jpeg', 0.9);
+        } finally {
+            URL.revokeObjectURL(bmpUrl);
+        }
+    } catch (e) {
+        return '';
+    }
+}
+
+async function getActiveCharacterInfo() {
+    let name = '';
+    let avatarUrl = '';
+    try {
+        const aiMsgs = document.querySelectorAll('#chat .mes[is_user="false"]');
+        const lastAi = aiMsgs[aiMsgs.length - 1];
+        if (lastAi) {
+            name = lastAi.querySelector('.name_text')?.textContent?.trim() || '';
+            avatarUrl = lastAi.querySelector('.avatar img')?.src || '';
+        }
+    } catch (e) {}
+    try {
+        const ctx = typeof SillyTavern !== 'undefined' ? SillyTavern.getContext() : null;
+        const ch = (ctx?.characters && ctx.characterId !== undefined) ? ctx.characters[ctx.characterId] : null;
+        if (!name) name = ch?.name || ctx?.name2 || '';
+        if (!avatarUrl && ch?.avatar) {
+            if (typeof ctx.getThumbnailUrl === 'function') {
+                avatarUrl = ctx.getThumbnailUrl('avatar', ch.avatar);
+            } else {
+                avatarUrl = `/thumbnail?type=avatar&file=${encodeURIComponent(ch.avatar)}`;
+            }
+        }
+    } catch (e) {}
+    const avatarDataUrl = avatarUrl ? await imageUrlToDataUrl(avatarUrl) : '';
+    return { name, avatarDataUrl };
+}
+
+
+
 let modalEl = null;
 let iframeEl = null;
 let iframeLoaded = false;
@@ -57,21 +147,15 @@ let collectedSegments = [];
 let lastExportImage = { dataUrl: '', fileName: '' };
 
 function ensureModal() {
-    if (modalEl) return modalEl;
+    if (modalEl && document.body.contains(modalEl)) return modalEl;
 
     modalEl = document.createElement('div');
     modalEl.id = 'paipaigou-st-modal';
     modalEl.className = /Android/i.test(navigator.userAgent) ? 'paipaigou-hidden paipaigou-android' : 'paipaigou-hidden';
+    modalEl.style.cssText = 'position:fixed;inset:0;width:100vw;height:100dvh;z-index:2147483640;background:#ffffff;padding:0;margin:0;box-sizing:border-box;';
     modalEl.innerHTML = `
-        <div id="paipaigou-st-dialog">
-            <div id="paipaigou-st-topbar">
-                <span>排排狗</span>
-                <div class="paipaigou-st-actions">
-                    <button type="button" id="paipaigou-st-reload" title="刷新" aria-label="刷新"><i class="fa-solid fa-rotate-right"></i></button>
-                    <button type="button" class="paipaigou-btn-close" id="paipaigou-st-close" title="关闭" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>
-                </div>
-            </div>
-            <iframe id="paipaigou-st-iframe" allow="clipboard-read; clipboard-write"></iframe>
+        <div id="paipaigou-st-dialog" style="width:100%;height:100%;display:flex;flex-direction:column;background:#ffffff;">
+            <iframe id="paipaigou-st-iframe" allow="clipboard-read; clipboard-write" style="width:100%;height:100%;flex:1;border:none;background:#ffffff;"></iframe>
         </div>
     `;
 
@@ -85,15 +169,8 @@ function ensureModal() {
         }
     });
 
-    modalEl.querySelector('#paipaigou-st-close').addEventListener('click', closeModal);
     modalEl.addEventListener('click', (e) => {
         if (e.target === modalEl) closeModal();
-    });
-    modalEl.querySelector('#paipaigou-st-reload').addEventListener('click', () => {
-        if (iframeEl) {
-            iframeLoaded = false;
-            iframeEl.src = new URL('./app.html?v=' + Date.now(), import.meta.url).href;
-        }
     });
 
     return modalEl;
@@ -105,28 +182,39 @@ function sendPayloadToApp(payload) {
         localStorage.setItem(PENDING_IMPORT_KEY, JSON.stringify(payload));
     } catch (e) {}
 
-    if (iframeLoaded && iframeEl && iframeEl.contentWindow) {
-        iframeEl.contentWindow.postMessage(
-            { type: 'PAIPAIGOU_APPLY_TEMPLATE', ...payload },
-            window.location.origin
-        );
+    if (iframeLoaded && iframeEl?.contentWindow) {
+        iframeEl.contentWindow.postMessage(payload, window.location.origin);
+    } else if (iframeEl) {
+        iframeEl.addEventListener('load', () => {
+            setTimeout(() => {
+                iframeEl?.contentWindow?.postMessage(payload, window.location.origin);
+            }, 150);
+        }, { once: true });
     }
 }
 
 function openModal(payload = null) {
-    ensureModal();
-    if (payload) {
-        sendPayloadToApp(payload);
+    try {
+        ensureModal();
+        if (payload) {
+            sendPayloadToApp(payload);
+        }
+        if (!iframeEl.getAttribute('src')) {
+            iframeLoaded = false;
+            iframeEl.src = APP_URL;
+        }
+        modalEl.classList.remove('paipaigou-hidden');
+        modalEl.style.display = 'flex';
+    } catch (err) {
+        console.error('[排排狗] 打开工作台失败:', err);
     }
-    if (!iframeEl.getAttribute('src')) {
-        iframeLoaded = false;
-        iframeEl.src = APP_URL;
-    }
-    modalEl.classList.remove('paipaigou-hidden');
 }
 
 function closeModal() {
-    if (modalEl) modalEl.classList.add('paipaigou-hidden');
+    if (modalEl) {
+        modalEl.classList.add('paipaigou-hidden');
+        modalEl.style.display = 'none';
+    }
 }
 
 function dataUrlToFile(dataUrl, fileName) {
@@ -179,6 +267,13 @@ function updateImgControlChips() {
     });
 }
 
+function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return '';
+    if (bytes < 1024) return bytes + 'B';
+    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + 'KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + 'MB';
+}
+
 function ensureImageSaveModal() {
     if (imgModalEl) return imgModalEl;
 
@@ -188,28 +283,35 @@ function ensureImageSaveModal() {
     imgModalEl.innerHTML = `
         <div id="paipaigou-img-dialog">
             <div class="paipaigou-img-head">
-                <span>保存图片</span>
-                <button type="button" id="paipaigou-img-close">关闭</button>
+                <div class="paipaigou-img-title-wrap">
+                    <span class="paipaigou-img-title">保存图片</span>
+                    <span id="paipaigou-img-meta"></span>
+                </div>
+                <button type="button" id="paipaigou-img-close" title="关闭" aria-label="关闭"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <div class="paipaigou-img-body">
-                <div id="paipaigou-img-controls">
-                    <div class="paipaigou-img-group">
-                        <span class="paipaigou-img-label">清晰度</span>
+            <div id="paipaigou-img-controls">
+                <div class="paipaigou-img-group">
+                    <span class="paipaigou-img-label">清晰度</span>
+                    <div class="paipaigou-seg-track">
                         <button type="button" class="paipaigou-img-chip paipaigou-ratio-chip" data-ratio="1.5">1.5x</button>
                         <button type="button" class="paipaigou-img-chip paipaigou-ratio-chip active" data-ratio="2">2x</button>
                         <button type="button" class="paipaigou-img-chip paipaigou-ratio-chip" data-ratio="3">3x</button>
                     </div>
-                    <div class="paipaigou-img-group">
-                        <span class="paipaigou-img-label">格式</span>
+                </div>
+                <div class="paipaigou-img-group">
+                    <span class="paipaigou-img-label">格式</span>
+                    <div class="paipaigou-seg-track">
                         <button type="button" class="paipaigou-img-chip paipaigou-fmt-chip active" data-fmt="jpeg">JPG</button>
                         <button type="button" class="paipaigou-img-chip paipaigou-fmt-chip" data-fmt="png">PNG</button>
                     </div>
                 </div>
+            </div>
+            <div class="paipaigou-img-body">
                 <img id="paipaigou-img-preview" src="" alt="排排狗出图" />
             </div>
-            <div class="paipaigou-img-foot" style="flex-wrap:wrap;gap:6px;">
-                <button type="button" id="paipaigou-img-share">存到相册</button>
-                <button type="button" id="paipaigou-img-download">下载文件</button>
+            <div class="paipaigou-img-foot">
+                <button type="button" id="paipaigou-img-download"><i class="fa-solid fa-download"></i> 下载文件</button>
+                <button type="button" id="paipaigou-img-share"><i class="fa-regular fa-images"></i> 存到相册</button>
             </div>
         </div>
     `;
@@ -241,11 +343,8 @@ function ensureImageSaveModal() {
         const file = lastExportImage.file;
         if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
             navigator.share({ files: [file] }).catch(() => {});
-        } else {
-            if (typeof toastr !== 'undefined') toastr.info('请点「单独打开图片」或直接长按上方图片存储到照片');
         }
     });
-
 
     imgModalEl.querySelector('#paipaigou-img-download').addEventListener('click', () => {
         if (!lastExportBlobUrl && !lastExportImage.dataUrl) return;
@@ -257,6 +356,7 @@ function ensureImageSaveModal() {
 
 function showImageSaveModal(dataUrl, fileName, ratio, format) {
     ensureImageSaveModal();
+    applyHostTheme(imgModalEl);
     if (ratio) currentExportRatio = String(ratio);
     if (format) currentExportFormat = format;
     updateImgControlChips();
@@ -267,8 +367,10 @@ function showImageSaveModal(dataUrl, fileName, ratio, format) {
     }
     const fname = fileName || (currentExportFormat === 'png' ? 'paipaigou.png' : 'paipaigou.jpg');
     let fileObj = null;
+    let byteSize = 0;
     try {
         const blob = dataUrlToBlob(dataUrl);
+        byteSize = blob.size;
         lastExportBlobUrl = URL.createObjectURL(blob);
         fileObj = new File([blob], fname, { type: blob.type || 'image/jpeg' });
     } catch (e) {
@@ -276,9 +378,18 @@ function showImageSaveModal(dataUrl, fileName, ratio, format) {
     }
     lastExportImage = { dataUrl, fileName: fname, file: fileObj };
     const imgEl = imgModalEl.querySelector('#paipaigou-img-preview');
+    const metaEl = imgModalEl.querySelector('#paipaigou-img-meta');
     const isIOSStandalone = /iPhone|iPad|iPod/i.test(navigator.userAgent) && (window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches);
     imgEl.style.webkitTouchCallout = isIOSStandalone ? 'none' : 'default';
     imgEl.style.opacity = '1';
+    imgEl.onload = () => {
+        if (metaEl) {
+            const dim = (imgEl.naturalWidth && imgEl.naturalHeight) ? `${imgEl.naturalWidth}×${imgEl.naturalHeight}` : '';
+            const sz = formatBytes(byteSize);
+            metaEl.textContent = [dim, sz].filter(Boolean).join(' · ');
+            metaEl.style.display = metaEl.textContent ? '' : 'none';
+        }
+    };
     imgEl.src = lastExportBlobUrl || dataUrl;
     const shareBtn = imgModalEl.querySelector('#paipaigou-img-share');
     const canShareFile = !!(fileObj && navigator.canShare && navigator.canShare({ files: [fileObj] }));
@@ -320,9 +431,10 @@ function ensureFloatBar() {
             <div class="paipaigou-float-footer-left">
                 <button type="button" class="paipaigou-btn-soft" id="paipaigou-collect-btn">+ 攒句</button>
                 <button type="button" class="paipaigou-btn-danger" id="paipaigou-clear-collect-btn" style="display:none;">清空</button>
+                <button type="button" class="paipaigou-sync-pill" id="paipaigou-sync-char-toggle" title="填入正文时顺便同步当前角色头像和名字">同步角色</button>
             </div>
             <div class="paipaigou-float-footer-right">
-                <button type="button" class="paipaigou-btn-primary" id="paipaigou-send-editor-btn">填入正文编辑框</button>
+                <button type="button" class="paipaigou-btn-primary" id="paipaigou-send-editor-btn">填入正文</button>
             </div>
         </div>
     `;
@@ -348,22 +460,36 @@ function ensureFloatBar() {
         if (!pendingSelection.text) hideFloatBar();
     });
 
-    floatBarEl.querySelector('#paipaigou-send-editor-btn').addEventListener('click', () => {
+    let syncCharEnabled = false;
+    const syncToggleBtn = floatBarEl.querySelector('#paipaigou-sync-char-toggle');
+    if (syncToggleBtn) {
+        syncToggleBtn.addEventListener('click', () => {
+            syncCharEnabled = !syncCharEnabled;
+            syncToggleBtn.classList.toggle('active', syncCharEnabled);
+        });
+    }
+
+    floatBarEl.querySelector('#paipaigou-send-editor-btn').addEventListener('click', async () => {
         const parts = collectedSegments.map(s => s.text);
-        let authorName = collectedSegments[0]?.authorName || '';
-        if (pendingSelection.text) {
-            parts.push(pendingSelection.text);
-            if (!authorName) authorName = pendingSelection.authorName;
-        }
+        if (pendingSelection.text) parts.push(pendingSelection.text);
         const finalText = parts.join('\n\n').trim();
         if (!finalText) {
-            toastr.warning('请先选择句子');
+            toastr.warning('请先选择文字');
             return;
+        }
+        const payload = {
+            type: 'PAIPAIGOU_IMPORT_TEXT',
+            text: finalText
+        };
+        if (syncCharEnabled) {
+            const charInfo = await getActiveCharacterInfo();
+            if (charInfo.name) payload.syncCharName = charInfo.name;
+            if (charInfo.avatarDataUrl) payload.syncCharAvatar = charInfo.avatarDataUrl;
         }
         collectedSegments = [];
         pendingSelection = { text: '', authorName: '' };
         hideFloatBar();
-        openModal({ text: finalText, authorName });
+        openModal(payload);
     });
 
     return floatBarEl;
@@ -471,24 +597,38 @@ function updateFloatBarUI() {
 
 function showFloatBar(text, authorName = '') {
     if (!text || !text.trim()) return;
-    pendingSelection = { text: text.trim(), authorName };
-    ensureFloatBar();
-    updateFloatBarUI();
-    floatBarEl.classList.remove('paipaigou-hidden');
+    try {
+        pendingSelection = { text: text.trim(), authorName };
+        ensureFloatBar();
+        if (!document.body.contains(floatBarEl)) document.body.appendChild(floatBarEl);
+        updateFloatBarUI();
+        applyHostTheme(floatBarEl);
+        floatBarEl.classList.remove('paipaigou-hidden');
+        floatBarEl.style.display = 'flex';
+    } catch (err) {
+        console.error('[排排狗] 显示浮条失败:', err);
+    }
 }
 
 function hideFloatBar() {
-    if (floatBarEl) floatBarEl.classList.add('paipaigou-hidden');
+    if (floatBarEl) {
+        floatBarEl.classList.add('paipaigou-hidden');
+        floatBarEl.style.display = 'none';
+    }
 }
 
 function getMessageAuthorFromNode(node) {
-    if (!node) return '';
-    const el = node.nodeType === 1 ? node : node.parentElement;
-    const mesEl = el?.closest?.('.mes');
-    if (!mesEl) return '';
-    const mesId = Number(mesEl.getAttribute('mesid'));
-    const context = SillyTavern.getContext();
-    return context?.chat?.[mesId]?.name || '';
+    try {
+        if (!node) return '';
+        const el = node.nodeType === 1 ? node : node.parentElement;
+        const mesEl = el?.closest?.('.mes');
+        if (!mesEl) return '';
+        const mesId = Number(mesEl.getAttribute('mesid'));
+        const context = typeof SillyTavern !== 'undefined' ? SillyTavern.getContext() : null;
+        return context?.chat?.[mesId]?.name || mesEl.querySelector('.name_text')?.textContent?.trim() || '';
+    } catch (e) {
+        return '';
+    }
 }
 
 const TRIGGER_MODE_KEY = 'paipaigou_trigger_mode';
@@ -515,9 +655,8 @@ function setTriggerMode(mode) {
 }
 
 function bindChatSelectionAndDoubleTap() {
-    const chatEl = document.getElementById('chat');
-    if (!chatEl || chatEl.dataset.paipaiBound) return;
-    chatEl.dataset.paipaiBound = '1';
+    if (document.documentElement.dataset.paipaiChatBound) return;
+    document.documentElement.dataset.paipaiChatBound = '1';
 
     let selTimer = null;
     const checkSelection = () => {
@@ -528,7 +667,7 @@ function bindChatSelectionAndDoubleTap() {
             const text = sel.toString().trim();
             if (!text) return;
             const anchorEl = sel.anchorNode?.nodeType === 1 ? sel.anchorNode : sel.anchorNode?.parentElement;
-            if (!anchorEl?.closest?.('#chat .mes_text')) return;
+            if (!anchorEl?.closest?.('#chat .mes_text, .mes_text')) return;
             showFloatBar(text, getMessageAuthorFromNode(anchorEl));
         }, 120);
     };
@@ -538,11 +677,15 @@ function bindChatSelectionAndDoubleTap() {
         if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
         checkSelection();
     });
-    chatEl.addEventListener('mouseup', checkSelection);
-    chatEl.addEventListener('touchend', checkSelection);
+    document.addEventListener('mouseup', (e) => {
+        if (e.target?.closest?.('#chat .mes_text, .mes_text')) checkSelection();
+    });
+    document.addEventListener('touchend', (e) => {
+        if (e.target?.closest?.('#chat .mes_text, .mes_text')) checkSelection();
+    }, { passive: true });
 
     const triggerParagraph = (targetEl) => {
-        const mesTextEl = targetEl.closest('.mes_text');
+        const mesTextEl = targetEl?.closest?.('#chat .mes_text, .mes_text');
         if (!mesTextEl) return;
         const blockEl = targetEl.closest('.mes_text p, .mes_text li, .mes_text blockquote');
         const text = (blockEl ? blockEl.innerText : mesTextEl.innerText || '').trim();
@@ -553,8 +696,8 @@ function bindChatSelectionAndDoubleTap() {
 
     const isBarOpen = () => !!(floatBarEl && !floatBarEl.classList.contains('paipaigou-hidden'));
 
-    chatEl.addEventListener('dblclick', (e) => {
-        if (!e.target.closest('.mes_text')) return;
+    document.addEventListener('dblclick', (e) => {
+        if (!e.target?.closest?.('#chat .mes_text, .mes_text')) return;
         if (getTriggerMode() === 'double_tap' || isBarOpen()) {
             triggerParagraph(e.target);
         }
@@ -563,8 +706,8 @@ function bindChatSelectionAndDoubleTap() {
     let tapCount = 0;
     let lastTap = 0;
     let lastTarget = null;
-    chatEl.addEventListener('touchend', (e) => {
-        if (!e.target.closest('.mes_text')) return;
+    document.addEventListener('touchend', (e) => {
+        if (!e.target?.closest?.('#chat .mes_text, .mes_text')) return;
         const sel = window.getSelection();
         if (sel && !sel.isCollapsed && sel.toString().trim()) return;
 
@@ -597,9 +740,9 @@ function bindChatSelectionAndDoubleTap() {
 
     let lpTimer = null;
     let lpMoved = false;
-    chatEl.addEventListener('touchstart', (e) => {
+    document.addEventListener('touchstart', (e) => {
         if (getTriggerMode() !== 'long_press') return;
-        if (e.touches.length !== 1 || !e.target.closest('.mes_text')) return;
+        if (e.touches.length !== 1 || !e.target?.closest?.('#chat .mes_text, .mes_text')) return;
         lpMoved = false;
         const target = e.target;
         clearTimeout(lpTimer);
@@ -610,12 +753,12 @@ function bindChatSelectionAndDoubleTap() {
             triggerParagraph(target);
         }, 500);
     }, { passive: true });
-    chatEl.addEventListener('touchmove', () => {
+    document.addEventListener('touchmove', () => {
         lpMoved = true;
         clearTimeout(lpTimer);
     }, { passive: true });
-    chatEl.addEventListener('touchend', () => clearTimeout(lpTimer), { passive: true });
-    chatEl.addEventListener('touchcancel', () => clearTimeout(lpTimer), { passive: true });
+    document.addEventListener('touchend', () => clearTimeout(lpTimer), { passive: true });
+    document.addEventListener('touchcancel', () => clearTimeout(lpTimer), { passive: true });
 }
 
 function getFolderNameFromUrl() {
@@ -652,6 +795,11 @@ async function checkExtensionUpdate(statusEl, updateNowBtn, checkBtn) {
     statusEl.textContent = '正在连接 GitHub 检查更新...';
     updateNowBtn.style.display = 'none';
 
+    const nowTime = () => {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+    };
+
     try {
         let localVer = APP_VERSION;
         try {
@@ -662,28 +810,46 @@ async function checkExtensionUpdate(statusEl, updateNowBtn, checkBtn) {
             }
         } catch (e) {}
 
-        // 优先直连 raw.githubusercontent.com（避免 jsDelivr 缓存旧版本），失败时才走 CDN 兜底
-        const primaryUrls = REMOTE_MANIFEST_URLS.filter(u => !u.includes('cdn.jsdelivr.net'));
-        const fallbackUrls = REMOTE_MANIFEST_URLS.filter(u => u.includes('cdn.jsdelivr.net'));
         let remoteJson = null;
 
-        for (const group of [primaryUrls, fallbackUrls]) {
-            if (remoteJson || group.length === 0) break;
-            try {
-                remoteJson = await Promise.any(
-                    group.map(async (url) => {
-                        const res = await fetchWithTimeout(url + '?t=' + Date.now(), 4500);
-                        if (!res.ok) throw new Error('HTTP ' + res.status);
-                        const j = await res.json();
-                        if (!j || !j.version) throw new Error('Invalid manifest');
-                        return j;
-                    })
-                );
-            } catch (e) {}
+        // 1. 优先查 GitHub Contents API（实时无 5 分钟 CDN 缓存）
+        try {
+            const apiRes = await fetchWithTimeout(
+                'https://api.github.com/repos/jiduandexin-dotcom/Paipaigo/contents/manifest.json?t=' + Date.now(),
+                4500
+            );
+            if (apiRes.ok) {
+                const apiData = await apiRes.json();
+                if (apiData && apiData.content) {
+                    const decoded = decodeURIComponent(escape(atob(apiData.content.replace(/\s/g, ''))));
+                    const parsed = JSON.parse(decoded);
+                    if (parsed && parsed.version) remoteJson = parsed;
+                }
+            }
+        } catch (e) {}
+
+        // 2. 备用直连 raw.githubusercontent.com / jsDelivr
+        if (!remoteJson) {
+            const primaryUrls = REMOTE_MANIFEST_URLS.filter(u => !u.includes('cdn.jsdelivr.net'));
+            const fallbackUrls = REMOTE_MANIFEST_URLS.filter(u => u.includes('cdn.jsdelivr.net'));
+            for (const group of [primaryUrls, fallbackUrls]) {
+                if (remoteJson || group.length === 0) break;
+                try {
+                    remoteJson = await Promise.any(
+                        group.map(async (url) => {
+                            const res = await fetchWithTimeout(url + '?t=' + Date.now(), 4500);
+                            if (!res.ok) throw new Error('HTTP ' + res.status);
+                            const j = await res.json();
+                            if (!j || !j.version) throw new Error('Invalid manifest');
+                            return j;
+                        })
+                    );
+                } catch (e) {}
+            }
         }
 
         if (!remoteJson || !remoteJson.version) {
-            statusEl.textContent = `当前 v${localVer} · 无法连接 GitHub`;
+            statusEl.textContent = `当前 v${localVer} · 无法连接 GitHub（${nowTime()}）`;
             return;
         }
 
@@ -691,7 +857,7 @@ async function checkExtensionUpdate(statusEl, updateNowBtn, checkBtn) {
             statusEl.textContent = `发现新版本 v${remoteJson.version}，当前 v${localVer}`;
             updateNowBtn.style.display = 'inline-block';
         } else {
-            statusEl.textContent = `已是最新版本 v${localVer}`;
+            statusEl.textContent = `已是最新版本 v${localVer}（${nowTime()} 已检查）`;
         }
     } finally {
         if (checkBtn) {
@@ -702,7 +868,7 @@ async function checkExtensionUpdate(statusEl, updateNowBtn, checkBtn) {
 }
 
 async function performExtensionUpdate(statusEl) {
-    const context = SillyTavern.getContext();
+    const context = typeof SillyTavern !== 'undefined' ? SillyTavern.getContext() : null;
     const folder = getFolderNameFromUrl();
     statusEl.textContent = '正在拉取更新...';
 
@@ -756,7 +922,7 @@ async function performExtensionUpdate(statusEl) {
 
 function mountSettingsPanel() {
     if (document.getElementById('paipaigou-st-settings')) return;
-    const container = document.getElementById('extensions_settings2');
+    const container = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
     if (!container) return;
 
     const wrapper = document.createElement('div');
@@ -769,7 +935,7 @@ function mountSettingsPanel() {
         </div>
         <div class="inline-drawer-content">
             <div style="display: flex; flex-direction: column; gap: 10px; padding: 10px 12px;">
-                <button type="button" id="paipaigou-open-btn" class="menu_button">打开排排狗工作台</button>
+                <button type="button" id="paipaigou-open-btn" class="menu_button" style="width:100%;min-width:100%;white-space:nowrap;display:flex;align-items:center;justify-content:center;box-sizing:border-box;">打开排排狗工作台</button>
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
                     <label for="paipaigou-trigger-mode" style="font-size: 13px; white-space: nowrap; flex-shrink: 0;">快捷召唤</label>
                     <select id="paipaigou-trigger-mode" class="text_pole" style="flex: 1; min-width: 0; margin: 0;">
@@ -829,7 +995,8 @@ function mountExtensionsMenuButton() {
 }
 
 function registerSlashCommand() {
-    const context = SillyTavern.getContext();
+    try {
+    const context = typeof SillyTavern !== 'undefined' ? SillyTavern.getContext() : null;
     if (!context?.SlashCommandParser || !context?.SlashCommand) return;
 
     context.SlashCommandParser.addCommandObject(
@@ -842,6 +1009,7 @@ function registerSlashCommand() {
             helpString: '打开排排狗工作台',
         })
     );
+    } catch (e) {}
 }
 
 window.addEventListener('message', (event) => {
@@ -862,17 +1030,40 @@ window.addEventListener('message', (event) => {
         }
     } else if (d.type === 'PAIPAIGOU_SAVE_STATE' && d.state && typeof d.state === 'object') {
         persistAppStateToHost(d.state);
+    } else if (d.type === 'PAIPAIGOU_CLOSE_MODAL') {
+        closeModal();
+    } else if (d.type === 'PAIPAIGOU_RELOAD_APP') {
+        if (iframeEl) {
+            iframeLoaded = false;
+            iframeEl.src = new URL('./app.html?v=' + Date.now(), import.meta.url).href;
+        }
+    } else if (d.type === 'PAIPAIGOU_REQUEST_CHAR') {
+        getActiveCharacterInfo().then((info) => {
+            if (iframeEl?.contentWindow) {
+                iframeEl.contentWindow.postMessage({
+                    type: 'PAIPAIGOU_CHAR_INFO',
+                    name: info.name,
+                    avatarDataUrl: info.avatarDataUrl
+                }, window.location.origin);
+            }
+        });
     }
 });
 
+function initPaipaiExtension() {
+    mountSettingsPanel();
+    mountExtensionsMenuButton();
+    registerSlashCommand();
+    bindChatSelectionAndDoubleTap();
+}
+
 jQuery(async () => {
-    const context = SillyTavern.getContext();
-    context.eventSource.on(context.event_types.APP_READY, () => {
-        mountSettingsPanel();
-        mountExtensionsMenuButton();
-        registerSlashCommand();
-        bindChatSelectionAndDoubleTap();
-    });
+    initPaipaiExtension();
+    try {
+        const context = SillyTavern.getContext();
+        context?.eventSource?.on?.(context.event_types.APP_READY, initPaipaiExtension);
+    } catch (e) {}
+    setTimeout(initPaipaiExtension, 1500);
 });
 
 window.addEventListener('pagehide', () => {
